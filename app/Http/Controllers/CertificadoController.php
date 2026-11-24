@@ -252,7 +252,7 @@ class CertificadoController extends Controller
     public function archivoPlantilla(PlantillaCertificado $plantillaCertificado)
     {
         return $this->archivosPrivados->respuesta($plantillaCertificado->url_fondo, null, [
-            'Cache-Control' => 'private, max-age=3600',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
