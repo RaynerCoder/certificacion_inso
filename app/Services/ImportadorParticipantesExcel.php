@@ -435,7 +435,8 @@ class ImportadorParticipantesExcel
             $tieneContenido = false;
             for ($columna = 2; $columna <= 16; $columna++) {
                 $valor = trim((string) ($celdas[$columna] ?? ''));
-                if ($columna === 11 && $this->normalizarEncabezado($valor) === 'bolivia') {
+                // El país es opcional para esta carga y no debe convertir el ejemplo en una fila de trámite.
+                if ($columna === 10) {
                     continue;
                 }
                 if ($valor !== '') {

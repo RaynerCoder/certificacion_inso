@@ -5,16 +5,70 @@ namespace App\Livewire\Datatables;
 use App\Models\Certificado;
 use App\Models\Persona;
 use App\Models\Seguimiento;
+use App\Models\TipoCertificado;
 use App\Services\AccesoAreasFuncionarioService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
+use Rappasoft\LaravelLivewireTables\Views\Filters\DateFilter;
+use Rappasoft\LaravelLivewireTables\Views\Filters\SelectFilter;
 
 class SeguimientoTable extends DataTableComponent
 {
     protected $model = Seguimiento::class;
+
+    /**
+     * En la bandeja de finalizados, permite preparar la emisión de los trámites
+     * que el funcionario marcó con las casillas de selección de la tabla.
+     */
+    public function bulkActions(): array
+    {
+        if ($this->bandeja !== 'finalizados' || ! (auth()->user()?->puede('certificados.emitir') ?? false)) {
+            return [];
+        }
+
+        return [
+            'prepararEmisionSeleccionados' => 'Emitir certificados por lote',
+        ];
+    }
+
+    /**
+     * Redirige al resumen de emisión; el controlador vuelve a comprobar permiso,
+     * área, estado y requisitos antes de permitir confirmar el lote.
+     */
+    public function prepararEmisionSeleccionados(): void
+    {
+        $ids = collect($this->getSelectedRows())
+            ->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+            ->filter(fn ($id) => $id !== false && $id > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($this->bandeja !== 'finalizados' || ! (auth()->user()?->puede('certificados.emitir') ?? false)) {
+            abort(403, 'No tiene permiso para emitir certificados por lote.');
+        }
+
+        if ($ids === []) {
+            session()->flash('error', 'Seleccione al menos un trámite para emitir por lote.');
+            $this->redirect(route('seguimientos_finalizados'), navigate: false);
+            return;
+        }
+
+        if (count($ids) > 50) {
+            session()->flash('error', 'Seleccione hasta 50 trámites por lote.');
+            $this->redirect(route('seguimientos_finalizados'), navigate: false);
+            return;
+        }
+
+        // El resumen se carga como contenido del modal dentro de la bandeja.
+        $this->dispatch('certificados-abrir-modal-emision-lote', url: route(
+            'certificados_emitir_lote_preparar',
+            ['seguimientos' => $ids, 'modal' => 1]
+        ));
+    }
 
     // Nombre interno de la bandeja. Debe coincidir con las opciones del menú.
     // recibidas: trámites para atender; enviadas: mis trámites del solicitante.
@@ -108,6 +162,49 @@ class SeguimientoTable extends DataTableComponent
             'finalizados' => $this->columnasTramitesFinalizados(),
             default => [],
         };
+    }
+
+    /**
+     * Los filtros solo se muestran en Trámites finalizados. Para evitar que el
+     * calendario de rango tape la tabla, cada límite se elige con un campo fecha nativo.
+     */
+    public function filters(): array
+    {
+        if ($this->bandeja !== 'finalizados') {
+            return [];
+        }
+
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
+        $consultaTipos = TipoCertificado::query()->orderBy('nombre');
+
+        if ($idsAreas !== null) {
+            $consultaTipos->whereIn('id_area', $idsAreas);
+        }
+
+        $tipos = $consultaTipos->pluck('nombre', 'id')->all();
+        $fechaInicio = DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)');
+        $fechaCierre = DB::raw('(SELECT MAX(cierre.fecha_final) FROM seguimientos AS cierre'
+            .' WHERE cierre.id_certificado = seguimientos.id_certificado'
+            .' AND cierre.estado = \'FINALIZADO\' AND cierre.deleted_at IS NULL)');
+
+        return [
+            SelectFilter::make('Tipo de certificado', 'tipo_certificado')
+                ->options(['' => 'Todos los tipos'] + $tipos)
+                ->filter(function (Builder $consulta, string $idTipo) {
+                    if ($idTipo !== '') {
+                        $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                            $certificado->where('id_tipo_certificado', (int) $idTipo));
+                    }
+                }),
+            DateFilter::make('Fecha de inicio', 'fecha_inicio')
+                ->filter(function (Builder $consulta, string $fecha) use ($fechaInicio) {
+                    $consulta->whereDate($fechaInicio, '=', $fecha);
+                }),
+            DateFilter::make('Fecha de finalización', 'fecha_finalizacion')
+                ->filter(function (Builder $consulta, string $fecha) use ($fechaCierre) {
+                    $consulta->whereDate($fechaCierre, '=', $fecha);
+                }),
+        ];
     }
 
     // Mis trámites: muestra lo necesario para que el solicitante revise su solicitud.

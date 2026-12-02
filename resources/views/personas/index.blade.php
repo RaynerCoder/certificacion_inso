@@ -140,7 +140,7 @@
                                 <p class="mt-1 text-xs leading-5 text-slate-500">Usa una fila por solicitante y conserva los encabezados. Las columnas de trámite del final pueden quedar vacías; se usan después en Nuevo trámite.</p>
                             </div>
                         </div>
-                        <a href="{{ asset('plantillas/plantilla_participantes.xlsx') }}" download="plantilla_solicitantes.xlsx"
+                        <a href="{{ asset('plantillas/plantilla_solicitantes_lote.xlsx') }}" download="plantilla_solicitantes_lote.xlsx"
                             class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />

@@ -270,6 +270,13 @@ Route::post('/certificados', [CertificadoController::class, 'store'])->name('cer
 Route::get('/certificados-emitidos', [CertificadoController::class, 'emitidos'])
     ->name('certificados_emitidos_index')
     ->middleware('permiso:certificados.emitir');
+// Preparación y confirmación de la emisión múltiple desde Trámites finalizados.
+Route::get('/certificados/emitir-lote/preparar', [CertificadoController::class, 'prepararEmisionLote'])
+    ->name('certificados_emitir_lote_preparar')
+    ->middleware('permiso:certificados.emitir');
+Route::post('/certificados/emitir-lote', [CertificadoController::class, 'guardarEmisionLote'])
+    ->name('certificados_emitir_lote_guardar')
+    ->middleware('permiso:certificados.emitir');
 Route::get('/certificados/plantillas', [CertificadoController::class, 'plantillas'])->name('certificados_plantillas_index');
 Route::get('/certificados/plantillas/create', [CertificadoController::class, 'crearPlantilla'])->name('certificados_plantillas_create');
 Route::post('/certificados/plantillas', [CertificadoController::class, 'guardarPlantilla'])->name('certificados_plantillas_store');

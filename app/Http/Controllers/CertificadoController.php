@@ -16,6 +16,7 @@ use App\Models\Procedencia;
 use App\Models\Producto;
 use App\Models\RequisitoCertificado;
 use App\Models\RequisitoTipoCertificado;
+use App\Models\Seguimiento;
 use App\Models\TipoCertificado;
 use App\Models\User;
 use App\Services\AccesoAreasFuncionarioService;
@@ -37,6 +38,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -863,6 +865,345 @@ class CertificadoController extends Controller
             ->orderBy('nombre_comercial')
             ->orderBy('codigo')
             ->get();
+    }
+
+    /**
+     * Presenta un resumen y la selección de plantilla para emitir varios trámites.
+     * La selección vuelve a validarse aquí y otra vez al confirmar el formulario.
+     */
+    public function prepararEmisionLote(Request $request)
+    {
+        abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
+
+        $datos = Validator::make($request->query(), [
+            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
+        ])->validate();
+
+        [$seguimientos, $errores] = $this->tramitesSeleccionadosParaEmisionLote(
+            $datos['seguimientos'],
+            cargarRelacionesDocumento: false
+        );
+
+        if ($errores !== []) {
+            $mensaje = 'No se pudo preparar la emisión. '.implode(' ', $errores);
+
+            if ($request->boolean('modal')) {
+                return response()->json(['message' => $mensaje], 422);
+            }
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', $mensaje);
+        }
+
+        // Una plantilla se escoge por tipo; así los tipos distintos del mismo lote
+        // pueden conservar sus propias plantillas y reglas de emisión.
+        $grupos = $seguimientos
+            ->groupBy(fn (Seguimiento $seguimiento) => $seguimiento->certificado->id_tipo_certificado)
+            ->map(function ($tramites) {
+                $certificado = $tramites->first()->certificado;
+                // El resumen solo necesita los datos que se muestran en el selector.
+                $plantillas = PlantillaCertificado::query()
+                    ->where('id_tipo_certificado', $certificado->id_tipo_certificado)
+                    ->where('estado', 'ACTIVO')
+                    ->orderBy('nombre')
+                    ->orderBy('id')
+                    ->get(['id', 'nombre', 'tamano_papel', 'orientacion']);
+
+                return [
+                    'tipo' => $certificado->tipoCertificado,
+                    'plantillas' => $plantillas,
+                    'tramites' => $tramites,
+                    'documentos' => $tramites->sum(fn (Seguimiento $seguimiento) =>
+                        $this->cantidadDocumentosPendientesEmision($seguimiento->certificado)),
+                    'documentos_por_tramite' => $tramites->mapWithKeys(fn (Seguimiento $seguimiento) => [
+                        $seguimiento->id => $this->cantidadDocumentosPendientesEmision($seguimiento->certificado),
+                    ]),
+                ];
+            })
+            ->values();
+
+        // La misma confirmación puede abrirse como modal desde la bandeja o como
+        // página completa si se consulta la ruta de preparación directamente.
+        if ($request->boolean('modal')) {
+            return view('certificados.emitir_certificado.lote_contenido', [
+                'grupos' => $grupos,
+                'modalLote' => true,
+            ]);
+        }
+
+        return view('certificados.emitir_certificado.lote', compact('grupos'));
+    }
+
+    /**
+     * Emite, en una sola transacción, todos los PDF que corresponden a los trámites
+     * seleccionados. La plantilla se dibuja con los elementos guardados en el sistema.
+     */
+    public function guardarEmisionLote(Request $request)
+    {
+        abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
+
+        $datos = $request->validate([
+            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'plantillas' => ['required', 'array'],
+            'plantillas.*' => ['required', 'integer', 'min:1'],
+        ]);
+
+        [$seguimientos, $errores] = $this->tramitesSeleccionadosParaEmisionLote($datos['seguimientos']);
+        $idsPlantillas = collect($datos['plantillas'])
+            ->mapWithKeys(fn ($id, $idTipo) => [(int) $idTipo => (int) $id])
+            ->all();
+
+        // Comprueba plantillas y QR antes de abrir la transacción para que un
+        // error de configuración no deje el lote a medias.
+        foreach ($seguimientos as $seguimiento) {
+            $certificado = $seguimiento->certificado;
+            $plantilla = $this->plantillaParaEmision(
+                $certificado,
+                $idsPlantillas[$certificado->id_tipo_certificado] ?? null
+            );
+
+            if (! $plantilla) {
+                $errores[] = 'Seleccione una plantilla activa para «'.$certificado->tipoCertificado?->nombre.'».';
+                continue;
+            }
+
+            if ($this->usaQrVerificacion($certificado, $plantilla)
+                && ! Schema::hasColumn('certificados_emitidos', 'codigo_verificacion')) {
+                $errores[] = 'Falta configurar el campo de verificación QR para «'.$certificado->tipoCertificado?->nombre.'».';
+            }
+        }
+
+        if ($errores !== []) {
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'No se emitió ningún certificado. '.implode(' ', array_unique($errores)));
+        }
+
+        // El orden estable de bloqueo reduce esperas cuando varios usuarios emiten
+        // lotes que incluyen certificados del mismo tipo.
+        $seguimientos = $seguimientos->sortBy(fn (Seguimiento $seguimiento) => [
+            (int) $seguimiento->certificado->id_tipo_certificado,
+            (int) $seguimiento->certificado->id,
+        ])->values();
+        $archivosGenerados = [];
+
+        try {
+            $cantidadDocumentos = DB::transaction(function () use ($seguimientos, $idsPlantillas, &$archivosGenerados) {
+                $total = 0;
+
+                foreach ($seguimientos as $seguimientoSeleccionado) {
+                    // Se bloquea y vuelve a cargar cada trámite para detectar cambios
+                    // hechos por otra persona mientras el usuario revisaba el resumen.
+                    $tramite = Certificado::query()
+                        ->with($this->relacionesParaEmision())
+                        ->lockForUpdate()
+                        ->findOrFail($seguimientoSeleccionado->id_certificado);
+
+                    if (! $this->usuarioPuedeEmitirCertificado($tramite)) {
+                        throw ValidationException::withMessages([
+                            'seguimientos' => 'El trámite #'.$tramite->id.' cambió de estado o ya no está habilitado para emisión.',
+                        ]);
+                    }
+
+                    // El estado puede cambiar mientras se prepara el resumen; bajo
+                    // el bloqueo se confirma que otro usuario no lo haya emitido ya.
+                    if ($this->cantidadDocumentosPendientesEmision($tramite) === 0) {
+                        throw ValidationException::withMessages([
+                            'seguimientos' => 'El trámite #'.$tramite->id.' ya fue emitido por otro usuario.',
+                        ]);
+                    }
+
+                    $plantilla = $this->plantillaParaEmision(
+                        $tramite,
+                        $idsPlantillas[$tramite->id_tipo_certificado] ?? null
+                    );
+                    if (! $plantilla) {
+                        throw ValidationException::withMessages([
+                            'plantillas' => 'La plantilla seleccionada ya no está activa para «'.$tramite->tipoCertificado?->nombre.'».',
+                        ]);
+                    }
+
+                    $vigencia = $this->datosVigenciaParaEmision($tramite);
+                    if (! $vigencia['disponible']) {
+                        throw ValidationException::withMessages(['seguimientos' => $vigencia['mensaje']]);
+                    }
+
+                    $qrHabilitado = $this->usaQrVerificacion($tramite, $plantilla);
+                    $registros = $tramite->tipoCertificado?->modo_emision === 'POR_LOTE'
+                        ? $this->registrosPendientesEmisionLote($tramite)
+                        : collect([null]);
+
+                    if ($registros->isEmpty()) {
+                        throw ValidationException::withMessages([
+                            'seguimientos' => 'El trámite #'.$tramite->id.' ya no tiene certificados pendientes de emisión.',
+                        ]);
+                    }
+
+                    foreach ($registros as $registro) {
+                        $codigoQr = $qrHabilitado ? $this->nuevoCodigoVerificacion() : null;
+                        $numeroCertificado = $this->siguienteNumeroCertificado(
+                            $tramite->tipoCertificado,
+                            $vigencia['fecha_inicio'],
+                            null
+                        );
+                        $datosEmision = [
+                            'id_certificado' => $tramite->id,
+                            'id_certificado_registro' => $registro?->id,
+                            'id_plantilla_certificado' => $plantilla->id,
+                            'orden_emision' => ((int) $tramite->emisiones()->lockForUpdate()->max('orden_emision')) + 1,
+                            'numero_certificado' => $numeroCertificado,
+                            'fecha_emision' => now(),
+                            'fecha_inicio' => $vigencia['fecha_inicio'],
+                            'fecha_fin' => $vigencia['fecha_fin'],
+                            'estado' => 'EMITIDO',
+                        ];
+
+                        // Algunas instalaciones todavía no tienen habilitado el campo QR.
+                        if (Schema::hasColumn('certificados_emitidos', 'codigo_verificacion')) {
+                            $datosEmision['codigo_verificacion'] = $codigoQr;
+                        }
+
+                        $emision = CertificadoEmitido::create($datosEmision);
+                        $emision->setRelation('certificadoRegistro', $registro);
+
+                        // El renderizador de PDF usa la plantilla, sus elementos,
+                        // los valores del trámite y el QR recién reservado.
+                        $rutaDocumento = $this->generarDocumentoEmitido($tramite, $emision, $plantilla);
+                        $archivosGenerados[] = $rutaDocumento;
+                        $emision->update(['url_documento' => $rutaDocumento]);
+                        $total++;
+                    }
+
+                    // En tipos por lote, el trámite pasa a EMITIDO solo al contar
+                    // con un documento vigente para cada registro asociado.
+                    if ($this->tramiteCompletoParaEmision($tramite)) {
+                        $tramite->update(['estado' => 'EMITIDO']);
+                    }
+                }
+
+                return $total;
+            // No se reintenta automáticamente: la generación de PDF escribe archivos
+            // fuera de la transacción y un reintento podría crear archivos huérfanos.
+            }, 1);
+        } catch (ValidationException $error) {
+            Storage::disk('local')->delete($archivosGenerados);
+            $mensajes = collect($error->errors())->flatten()->unique()->implode(' ');
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'No se emitió ningún certificado. '.$mensajes);
+        } catch (\Throwable $error) {
+            // Si el PDF o la transacción falla, borra los archivos que todavía no
+            // tienen un registro confirmado en la base de datos.
+            Storage::disk('local')->delete($archivosGenerados);
+            report($error);
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'No se pudo completar la emisión por lote. No se confirmó ningún certificado.');
+        }
+
+        return redirect()->route('seguimientos_finalizados')->with(
+            'success',
+            'Se emitieron '.$cantidadDocumentos.' certificado'.($cantidadDocumentos === 1 ? '' : 's').' correctamente.'
+        );
+    }
+
+    /**
+     * Carga los trámites seleccionados y valida que todos sigan habilitados.
+     * Devuelve los problemas juntos para evitar emisiones parciales.
+     */
+    private function tramitesSeleccionadosParaEmisionLote(
+        array $idsSeguimientos,
+        bool $cargarRelacionesDocumento = true
+    ): array
+    {
+        $filas = Seguimiento::query()
+            ->whereNull('id_seguimiento_padre')
+            ->whereIn('id', $idsSeguimientos)
+            ->get()
+            ->keyBy('id');
+        $seguimientos = collect();
+        $errores = [];
+
+        if ($filas->count() !== count($idsSeguimientos)) {
+            $errores[] = 'Uno o más trámites ya no están disponibles o no corresponden a esta bandeja.';
+        }
+
+        foreach ($idsSeguimientos as $idSeguimiento) {
+            $seguimiento = $filas->get((int) $idSeguimiento);
+            $certificado = $seguimiento?->certificado;
+
+            if (! $seguimiento || ! $certificado) {
+                continue;
+            }
+
+            if ($cargarRelacionesDocumento) {
+                // Al confirmar se cargan todos los datos que necesita el PDF.
+                $certificado->load($this->relacionesParaEmision());
+            } else {
+                // El primer modal solo valida y muestra datos básicos; evita cargar
+                // toda la información de productos, pagos y evidencias por trámite.
+                $certificado->loadMissing([
+                    'tipoCertificado.area',
+                    'beneficiario.natural',
+                    'beneficiario.empresa',
+                    'certificadosRegistros.registro',
+                    'certificadosRegistros.emision',
+                ]);
+            }
+
+            if (! $this->usuarioPuedeEmitirCertificado($certificado)) {
+                $errores[] = 'El trámite #'.$certificado->id.' no está aprobado, no cumple sus requisitos o está fuera de su área autorizada.';
+                continue;
+            }
+
+            $vigencia = $this->datosVigenciaParaEmision($certificado);
+            if (! $vigencia['disponible']) {
+                $errores[] = 'El trámite #'.$certificado->id.': '.$vigencia['mensaje'];
+                continue;
+            }
+
+            if ($this->cantidadDocumentosPendientesEmision($certificado) === 0) {
+                $errores[] = 'El trámite #'.$certificado->id.' ya tiene todos sus certificados emitidos.';
+                continue;
+            }
+
+            if (! PlantillaCertificado::query()
+                ->where('id_tipo_certificado', $certificado->id_tipo_certificado)
+                ->where('estado', 'ACTIVO')
+                ->exists()) {
+                $errores[] = 'El tipo «'.$certificado->tipoCertificado?->nombre.'» no tiene una plantilla activa.';
+                continue;
+            }
+
+            $seguimientos->push($seguimiento);
+        }
+
+        return [$seguimientos, $errores];
+    }
+
+    /** Devuelve los registros de lote que todavía no tienen un documento vigente. */
+    private function registrosPendientesEmisionLote(Certificado $certificado)
+    {
+        if ($certificado->tipoCertificado?->modo_emision !== 'POR_LOTE') {
+            return collect();
+        }
+
+        return $certificado->certificadosRegistros
+            ->filter(fn ($fila) => $fila->registro
+                && filled($fila->registro->numero_lote)
+                && ! $fila->emision)
+            ->values();
+    }
+
+    /** Cuenta PDF pendientes, incluidos los que corresponden a registros por lote. */
+    private function cantidadDocumentosPendientesEmision(Certificado $certificado): int
+    {
+        if ($certificado->tipoCertificado?->modo_emision === 'POR_LOTE') {
+            return $this->registrosPendientesEmisionLote($certificado)->count();
+        }
+
+        return $certificado->emisiones()->vigentes()->exists() ? 0 : 1;
     }
 
     // VISTA DE EMISION DEL CERTIFICADO
@@ -3496,7 +3837,7 @@ class CertificadoController extends Controller
 
     // Reserva el correlativo dentro de la misma transacción. El número se
     // conserva aun si el documento fue anulado, por lo que nunca se reutiliza.
-    private function siguienteNumeroCertificado(TipoCertificado $tipoCertificado, \DateTimeInterface $fechaFinalizacion, string $numeroPreparado): string
+    private function siguienteNumeroCertificado(TipoCertificado $tipoCertificado, \DateTimeInterface $fechaFinalizacion, ?string $numeroPreparado): string
     {
         $tipoBloqueado = TipoCertificado::query()->lockForUpdate()->findOrFail($tipoCertificado->id);
         $correlativo = max(1, (int) ($tipoBloqueado->siguiente_correlativo ?? 1));
@@ -3508,7 +3849,9 @@ class CertificadoController extends Controller
             ->where('numero_certificado', $numero)
             ->exists());
 
-        if ($numero !== $numeroPreparado) {
+        // La emisión individual compara lo reservado en la vista previa. La emisión
+        // por lote reserva el correlativo aquí mismo y por eso no trae uno preparado.
+        if ($numeroPreparado !== null && $numero !== $numeroPreparado) {
             throw ValidationException::withMessages([
                 'form_numero_certificado_preparado' => 'La numeración cambió porque se emitió otro certificado o se modificó la configuración. Recargue la vista previa y vuelva a emitir.',
             ])->errorBag('emisionCertificado');
