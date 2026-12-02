@@ -71,6 +71,8 @@
         </div>
     </form>
 
+    @include('seguimientos_certificados.nuevo_tramite.carga_lote')
+
     {{-- Requisitos dinámicos y controles del formulario. --}}
     @include('seguimientos_certificados.nuevo_tramite.script')
 </x-admin-layout>

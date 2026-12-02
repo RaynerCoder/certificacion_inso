@@ -34,7 +34,6 @@
 
     <style>
         .personas-table-scroll { width:100%; max-width:100%; min-width:0; }
-        .carga-lote-modal-panel { max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem); }
         .personas-table-scroll > div { min-width:0; max-width:100%; }
         .personas-table-scroll table { width:100%; min-width:0; table-layout:auto; }
         .personas-table-scroll th,
@@ -94,20 +93,22 @@
         }
     </style>
 
+    @include('partials.carga_lote_modal_styles')
+
     <div class="personas-table-scroll">
         @livewire('datatables.persona-table')
     </div>
 
     <div id="modalCargaLotePersonas"
-        class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/50 px-4 py-6"
+        class="lote-modal-overlay hidden"
         aria-hidden="true">
-        <div class="carga-lote-modal-panel w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+        <div class="lote-modal-dialog w-full max-w-2xl"
             role="dialog" aria-modal="true" aria-labelledby="tituloModalCargaLotePersonas" tabindex="-1">
-            <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+            <div class="lote-modal-header">
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">Personas y Empresas</p>
                     <h2 id="tituloModalCargaLotePersonas" class="mt-1 text-xl font-bold text-slate-900">
-                        Carga por lote de participantes
+                        Carga por lote de solicitantes
                     </h2>
                     <p class="mt-1 text-sm text-slate-500">Descarga la plantilla, complétala y selecciónala para cargarla.</p>
                 </div>
@@ -120,7 +121,7 @@
                 </button>
             </div>
 
-            <div class="space-y-5 px-6 py-5">
+            <div class="lote-modal-content space-y-5">
                 <p class="text-sm leading-6 text-slate-600">
                     Esta carga es solo para personas naturales.
                 </p>
@@ -136,10 +137,10 @@
                             </span>
                             <div>
                                 <h3 class="text-sm font-semibold text-slate-900">1. Descarga la plantilla Excel</h3>
-                                <p class="mt-1 text-xs leading-5 text-slate-500">Usa una fila por participante y conserva los encabezados.</p>
+                                <p class="mt-1 text-xs leading-5 text-slate-500">Usa una fila por solicitante y conserva los encabezados. Las columnas de trámite del final pueden quedar vacías; se usan después en Nuevo trámite.</p>
                             </div>
                         </div>
-                        <a href="{{ asset('plantillas/plantilla_participantes.xlsx') }}" download
+                        <a href="{{ asset('plantillas/plantilla_participantes.xlsx') }}" download="plantilla_solicitantes.xlsx"
                             class="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -176,7 +177,7 @@
 
             </div>
 
-            <div class="flex flex-col-reverse gap-2 border-t border-slate-200 px-6 py-4 sm:flex-row sm:justify-end">
+            <div class="lote-modal-footer flex-col-reverse sm:flex-row">
                 <button type="button" data-cerrar-modal-carga-lote
                     class="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
                     Cerrar
@@ -335,17 +336,30 @@
                     if (!respuesta.ok) {
                         mostrarEstadoCarga(
                             'error',
-                            resultado.message || 'No se importó ningún participante. Revisa el reporte.',
+                            resultado.message || 'No se importó ningún solicitante. Revisa el reporte.',
                             resultado.errores || []
                         );
                         return;
                     }
 
-                    mostrarEstadoCarga('ok', resultado.message || 'La carga terminó correctamente.');
+                    const totalRegistrado = Number.parseInt(resultado.importados, 10);
+                    const cantidad = Number.isFinite(totalRegistrado) ? totalRegistrado : 0;
+                    const etiquetaSolicitante = cantidad === 1 ? 'solicitante' : 'solicitantes';
                     archivoCargaLotePersonas.value = '';
                     nombreArchivoCargaLote.textContent = 'Aún no se seleccionó ningún archivo';
                     actualizarBotonCarga(false);
-                    window.setTimeout(() => window.location.reload(), 1500);
+                    cerrarModalCargaLotePersonas();
+
+                    await Swal.fire({
+                        icon: 'success',
+                        title: 'Carga completada',
+                        text: 'Total de solicitantes registrados: ' + cantidad + ' ' + etiquetaSolicitante + '.',
+                        confirmButtonText: 'Aceptar',
+                        confirmButtonColor: '#059669',
+                        allowOutsideClick: false,
+                    });
+
+                    window.location.reload();
                 } catch (error) {
                     mostrarEstadoCarga('error', 'No se pudo conectar con el sistema. Intenta nuevamente.');
                 } finally {

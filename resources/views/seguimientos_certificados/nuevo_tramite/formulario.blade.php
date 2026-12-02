@@ -26,6 +26,13 @@
                 </div>
             </div>
 
+            @if (auth()->check() && auth()->user()->tienePermiso('seguimientos_tramite.iniciar') && auth()->user()->tienePermiso('seguimientos_tramite.gestionar') && ($tiposCertificadosCargaLote ?? collect())->isNotEmpty())
+                <button type="button" class="tramite-lote-trigger" data-abrir-modal-lote-tramites>
+                    <i class="fa-solid fa-file-import"></i>
+                    Carga por lote
+                </button>
+            @endif
+
         </div>
 
         <div class="tramite-persona-body">

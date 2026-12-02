@@ -21,7 +21,9 @@ use App\Models\TipoEvidencia;
 use App\Models\User;
 use App\Services\GestionTramitadoresService;
 use App\Services\ExpedienteTramiteService;
+use App\Services\ImportadorTramitesLote;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -115,14 +117,81 @@ class SeguimientoController extends Controller
     }
 
     // Abre el formulario para iniciar una solicitud de tramite.
-    public function create()
+    public function create(ImportadorTramitesLote $importadorTramitesLote)
     {
         // El inicio de tramite solo requiere solicitante, tipo y documentos.
         // Si el certificado requiere pago, el trámite se guarda pendiente antes de enviarlo a revisión.
         return view('seguimientos_certificados.nuevo_tramite.index', array_merge(
             $this->datosFormularioTramite(),
-            ['tokenFormulario' => $this->crearTokenEnvioTramite()]
+            [
+                'tokenFormulario' => $this->crearTokenEnvioTramite(),
+                'tiposCertificadosCargaLote' => $importadorTramitesLote->tiposDisponibles()
+                    ->map(function (TipoCertificado $tipo) {
+                        $requisitoNota = $tipo->tipoCertificadoRequisitos
+                            ->where('estado', 'ACTIVO')
+                            ->first(fn ($asignacion) => mb_strtoupper((string) $asignacion->tipoEvidencia?->codigo) === 'CALIFICACION');
+
+                        return [
+                            'id' => (int) $tipo->id,
+                            'nombre' => (string) $tipo->nombre,
+                            'nota_requerida' => (bool) $requisitoNota,
+                            'nota_minima' => $requisitoNota?->calificacion_minima_aprobacion,
+                        ];
+                    })
+                    ->values(),
+            ]
         ));
+    }
+
+    // Valida y registra en una sola transacción el Excel de solicitantes ya registrados.
+    public function importarTramitesLote(Request $request, ImportadorTramitesLote $importador): JsonResponse
+    {
+        $archivo = $request->file('archivo');
+        if (! $archivo || ! $archivo->isValid()) {
+            return response()->json([
+                'message' => 'No se registró ningún trámite.',
+                'errores' => [['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'Selecciona un archivo Excel válido.']],
+            ], 422);
+        }
+
+        if (strtolower($archivo->getClientOriginalExtension()) !== 'xlsx') {
+            return response()->json([
+                'message' => 'No se registró ningún trámite.',
+                'errores' => [['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'El formato permitido es Excel .xlsx.']],
+            ], 422);
+        }
+
+        if (($archivo->getSize() ?: 0) > 5 * 1024 * 1024) {
+            return response()->json([
+                'message' => 'No se registró ningún trámite.',
+                'errores' => [['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'El archivo no debe superar 5 MB.']],
+            ], 422);
+        }
+
+        try {
+            $resultado = $importador->importar($archivo, $request->user());
+        } catch (\Throwable $error) {
+            \Illuminate\Support\Facades\Log::error('No se pudo procesar la carga por lote de trámites.', [
+                'exception' => $error,
+            ]);
+
+            return response()->json([
+                'message' => 'No se registró ningún trámite.',
+                'errores' => [['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'Ocurrió un error al procesar el archivo. Intenta nuevamente.']],
+            ], 500);
+        }
+
+        if ($resultado['errores'] !== []) {
+            return response()->json([
+                'message' => 'No se registró ningún trámite. Corrige los errores indicados y vuelve a cargar el archivo.',
+                'errores' => $resultado['errores'],
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Se registraron y finalizaron correctamente '.$resultado['importados'].' trámite'.($resultado['importados'] === 1 ? '' : 's').'.',
+            'importados' => $resultado['importados'],
+        ]);
     }
 
     // Registra el tramite inicial, sus requisitos y el primer movimiento de seguimiento.

@@ -43,6 +43,13 @@ class ImportadorParticipantesExcel
         'fechadenacimiento' => 'fecha_nacimiento',
     ];
 
+    private const ENCABEZADOS_TRAMITE = [
+        13 => 'id_tipo_certificado',
+        14 => 'asistencia_verificada',
+        15 => 'nota',
+        16 => 'descripcion_final',
+    ];
+
     /**
      * Valida el libro completo antes de insertar el primer registro.
      *
@@ -53,7 +60,7 @@ class ImportadorParticipantesExcel
         try {
             $libro = $this->leerLibro($archivo);
         } catch (Throwable $error) {
-            Log::warning('No se pudo leer el Excel de carga por lote de participantes.', [
+            Log::warning('No se pudo leer el Excel de carga por lote de solicitantes.', [
                 'exception_class' => get_class($error),
                 'exception_message' => $error->getMessage(),
             ]);
@@ -78,13 +85,13 @@ class ImportadorParticipantesExcel
         }
 
         if ($filasParticipantes === []) {
-            return $this->resultadoConError('Archivo', 'El Excel no contiene participantes para registrar.');
+            return $this->resultadoConError('Archivo', 'El Excel no contiene solicitantes para registrar.');
         }
 
         if (count($filasParticipantes) > self::MAX_FILAS) {
             return $this->resultadoConError(
                 'Archivo',
-                'El archivo supera el máximo de 500 participantes por carga.'
+                'El archivo supera el máximo de 500 solicitantes por carga.'
             );
         }
 
@@ -98,7 +105,7 @@ class ImportadorParticipantesExcel
             if (! $rolSolicitante) {
                 return $this->resultadoConError(
                     'Sistema',
-                    'No se encontró el rol activo de solicitante. No se registró ningún participante.'
+                    'No se encontró el rol activo de solicitante. No se registró ningún solicitante.'
                 );
             }
 
@@ -353,13 +360,199 @@ class ImportadorParticipantesExcel
 
             return ['importados' => count($filasValidas), 'errores' => []];
         } catch (Throwable $error) {
-            Log::error('Falló la carga por lote de participantes.', ['exception' => $error]);
+            Log::error('Falló la carga por lote de solicitantes.', ['exception' => $error]);
 
             return $this->resultadoConError(
                 'Archivo',
-                'No se completó el registro. La transacción fue cancelada y no se importó ningún participante.'
+                'No se completó el registro. La transacción fue cancelada y no se importó ningún solicitante.'
             );
         }
+    }
+
+    /**
+     * Lee la misma plantilla de solicitantes para iniciar y finalizar trámites en lote.
+     * No escribe en la base de datos; devuelve errores por fila para que el importador
+     * de trámites pueda validar todo el archivo antes de registrar cualquier caso.
+     *
+     * @return array{filas:array<int,array{fila:int,ci:string,complemento:string,id_tipo_certificado:int,asistencia_verificada:string,nota:?float,descripcion_final:string}>,errores:array<int,array{fila:?int,campo:string,mensaje:string}>}
+     */
+    public function leerFilasParaTramites(UploadedFile $archivo): array
+    {
+        try {
+            $libro = $this->leerLibro($archivo);
+        } catch (Throwable $error) {
+            Log::warning('No se pudo leer el Excel de carga por lote de trámites.', [
+                'exception_class' => get_class($error),
+                'exception_message' => $error->getMessage(),
+            ]);
+
+            return [
+                'filas' => [],
+                'errores' => [[
+                    'fila' => null,
+                    'campo' => 'Archivo',
+                    'mensaje' => 'No se pudo leer el Excel. Descarga la plantilla actualizada y conserva sus encabezados.',
+                ]],
+            ];
+        }
+
+        $errores = [];
+        $this->mapearEncabezados($libro['filas'][self::FILA_ENCABEZADOS] ?? [], $errores);
+
+        $encabezados = $libro['filas'][self::FILA_ENCABEZADOS]['celdas'] ?? [];
+        foreach (self::ENCABEZADOS_TRAMITE as $columna => $campo) {
+            $esperado = match ($campo) {
+                'id_tipo_certificado' => 'idtipodecertificado',
+                'asistencia_verificada' => 'asistenciaverificadasino',
+                'nota' => 'notasolo si aplica',
+                'descripcion_final' => 'descripcionfinaldeltramite',
+            };
+            $esperado = str_replace(' ', '', $esperado);
+            $actual = $this->normalizarEncabezado((string) ($encabezados[$columna] ?? ''));
+
+            if ($actual !== $esperado) {
+                $errores[] = [
+                    'fila' => self::FILA_ENCABEZADOS,
+                    'campo' => 'Encabezados',
+                    'mensaje' => 'Falta o no coincide la columna «'.($encabezados[$columna] ?? 'trámite').'». Descarga la plantilla actualizada.',
+                ];
+            }
+        }
+
+        if ($errores !== []) {
+            return ['filas' => [], 'errores' => $errores];
+        }
+
+        $filasTramites = [];
+        $filasPorClave = [];
+
+        foreach ($libro['filas'] as $numeroFila => $fila) {
+            if ($numeroFila <= self::FILA_ENCABEZADOS) {
+                continue;
+            }
+
+            $celdas = $fila['celdas'] ?? [];
+            $tieneContenido = false;
+            for ($columna = 2; $columna <= 16; $columna++) {
+                $valor = trim((string) ($celdas[$columna] ?? ''));
+                if ($columna === 11 && $this->normalizarEncabezado($valor) === 'bolivia') {
+                    continue;
+                }
+                if ($valor !== '') {
+                    $tieneContenido = true;
+                    break;
+                }
+            }
+
+            foreach ($celdas as $columna => $valor) {
+                if (($columna < 2 || $columna > 16) && trim((string) $valor) !== '') {
+                    $errores[] = [
+                        'fila' => $numeroFila,
+                        'campo' => 'Excel',
+                        'mensaje' => 'Hay datos fuera de las columnas de la plantilla.',
+                    ];
+                    $tieneContenido = true;
+                }
+            }
+
+            foreach (($fila['formulas'] ?? []) as $columna => $_) {
+                if ($columna < 2 || $columna > 16) {
+                    $errores[] = [
+                        'fila' => $numeroFila,
+                        'campo' => 'Excel',
+                        'mensaje' => 'Hay fórmulas fuera de las columnas de la plantilla.',
+                    ];
+                    $tieneContenido = true;
+                }
+            }
+
+            if (! $tieneContenido) {
+                continue;
+            }
+
+            foreach (($fila['formulas'] ?? []) as $columna => $_) {
+                if ($columna >= 2 && $columna <= 16) {
+                    $errores[] = [
+                        'fila' => $numeroFila,
+                        'campo' => 'Excel',
+                        'mensaje' => 'No se permiten fórmulas. Reemplázalas por valores escritos.',
+                    ];
+                }
+            }
+
+            $ci = trim((string) ($celdas[2] ?? ''));
+            $complemento = trim((string) ($celdas[3] ?? ''));
+            $idTipoTexto = trim((string) ($celdas[13] ?? ''));
+            $asistenciaTexto = trim((string) ($celdas[14] ?? ''));
+            $notaTexto = trim((string) ($celdas[15] ?? ''));
+            $descripcion = trim((string) ($celdas[16] ?? ''));
+            $idTipo = filter_var($idTipoTexto, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $asistenciaNormalizada = $this->normalizarEncabezado($asistenciaTexto);
+            $asistencia = match ($asistenciaNormalizada) {
+                'si' => 'SI',
+                'no' => 'NO',
+                default => null,
+            };
+
+            if ($ci === '') {
+                $errores[] = ['fila' => $numeroFila, 'campo' => 'CI *', 'mensaje' => 'Escribe el CI del solicitante registrado.'];
+            }
+            if ($idTipo === false) {
+                $errores[] = ['fila' => $numeroFila, 'campo' => 'ID tipo de certificado *', 'mensaje' => 'Escribe un ID numérico válido.'];
+            }
+            if ($asistenciaTexto !== '' && $asistencia === null) {
+                $errores[] = ['fila' => $numeroFila, 'campo' => 'Asistencia verificada (Sí/No)', 'mensaje' => 'Escribe Sí o No, o deja la celda vacía si no aplica al certificado.'];
+            }
+            if ($descripcion === '') {
+                $errores[] = ['fila' => $numeroFila, 'campo' => 'Descripción final del trámite *', 'mensaje' => 'Este campo es obligatorio.'];
+            } elseif (mb_strlen($descripcion) > 2000) {
+                $errores[] = ['fila' => $numeroFila, 'campo' => 'Descripción final del trámite *', 'mensaje' => 'No debe superar 2000 caracteres.'];
+            }
+
+            $nota = null;
+            if ($notaTexto !== '') {
+                $notaNormalizada = str_replace(',', '.', $notaTexto);
+                if (! is_numeric($notaNormalizada) || (float) $notaNormalizada < 0 || (float) $notaNormalizada > 100) {
+                    $errores[] = ['fila' => $numeroFila, 'campo' => 'Nota', 'mensaje' => 'Escribe una nota numérica entre 0 y 100.'];
+                } else {
+                    $nota = round((float) $notaNormalizada, 2);
+                }
+            }
+
+            if ($ci !== '' && $idTipo !== false) {
+                $clave = mb_strtoupper($ci).'|'.mb_strtoupper($complemento).'|'.$idTipo;
+                if (isset($filasPorClave[$clave])) {
+                    $errores[] = [
+                        'fila' => $numeroFila,
+                        'campo' => 'CI *',
+                        'mensaje' => 'Este solicitante y tipo de certificado ya aparecen en la fila '.$filasPorClave[$clave].'.',
+                    ];
+                } else {
+                    $filasPorClave[$clave] = $numeroFila;
+                }
+            }
+
+            $filasTramites[] = [
+                'fila' => (int) $numeroFila,
+                'ci' => $ci,
+                'complemento' => $complemento,
+                'id_tipo_certificado' => $idTipo === false ? 0 : (int) $idTipo,
+                'asistencia_verificada' => $asistencia ?? '',
+                'nota' => $nota,
+                'descripcion_final' => $descripcion,
+            ];
+
+            if (count($filasTramites) > self::MAX_FILAS) {
+                $errores[] = ['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'El archivo supera el máximo de 500 trámites por carga.'];
+                break;
+            }
+        }
+
+        if ($filasTramites === [] && $errores === []) {
+            $errores[] = ['fila' => null, 'campo' => 'Archivo', 'mensaje' => 'El Excel no contiene filas para iniciar trámites.'];
+        }
+
+        return ['filas' => $filasTramites, 'errores' => $errores];
     }
 
     /** @return array{filas:array<int, array{celdas:array<int,string>,formulas:array<int,true>}>} */
@@ -434,14 +627,17 @@ class ImportadorParticipantesExcel
 
         $hoja = null;
         foreach ($xpathLibro->query('/m:workbook/m:sheets/m:sheet') ?: [] as $nodoHoja) {
-            if ($nodoHoja instanceof DOMElement && $nodoHoja->getAttribute('name') === 'Participantes') {
+            if (
+                $nodoHoja instanceof DOMElement
+                && in_array($nodoHoja->getAttribute('name'), ['Solicitantes', 'Participantes'], true)
+            ) {
                 $hoja = $nodoHoja;
                 break;
             }
         }
 
         if (! $hoja || in_array($hoja->getAttribute('state'), ['hidden', 'veryHidden'], true)) {
-            throw new \RuntimeException('No se encontró la hoja Participantes visible.');
+            throw new \RuntimeException('No se encontró una hoja válida de solicitantes.');
         }
 
         $idRelacion = $hoja->getAttributeNS(
@@ -692,14 +888,14 @@ class ImportadorParticipantesExcel
                     $tieneContenido = true;
                 }
 
-                // Bolivia viene preseleccionada en las filas vacías de la plantilla.
+                // El país por sí solo no convierte una fila vacía en un solicitante.
                 if ($campo !== 'pais' && trim($valor) !== '') {
                     $tieneContenido = true;
                 }
             }
 
             foreach ($fila['celdas'] as $columna => $valor) {
-                if (($columna < 2 || $columna > 12) && trim($valor) !== '') {
+                if (($columna < 2 || $columna > 16) && trim($valor) !== '') {
                     $this->agregarError(
                         $errores,
                         $numeroFila,
@@ -725,7 +921,7 @@ class ImportadorParticipantesExcel
                     $errores,
                     null,
                     'Archivo',
-                    'El archivo supera el máximo de 500 participantes por carga.'
+                    'El archivo supera el máximo de 500 solicitantes por carga.'
                 );
                 return $participantes;
             }

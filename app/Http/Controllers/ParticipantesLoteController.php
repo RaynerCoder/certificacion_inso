@@ -30,7 +30,7 @@ class ParticipantesLoteController extends Controller
             }
 
             return response()->json([
-                'message' => 'No se importó ningún participante.',
+                'message' => 'No se importó ningún solicitante.',
                 'errores' => $errores,
             ], 422);
         }
@@ -38,7 +38,7 @@ class ParticipantesLoteController extends Controller
         $archivo = $request->file('archivo');
         if (strtolower($archivo->getClientOriginalExtension()) !== 'xlsx') {
             return response()->json([
-                'message' => 'No se importó ningún participante.',
+                'message' => 'No se importó ningún solicitante.',
                 'errores' => [[
                     'fila' => null,
                     'campo' => 'Archivo',
@@ -50,12 +50,12 @@ class ParticipantesLoteController extends Controller
         try {
             $resultado = $importador->importar($archivo);
         } catch (Throwable $error) {
-            Log::error('Error inesperado al procesar la carga por lote de participantes.', [
+            Log::error('Error inesperado al procesar la carga por lote de solicitantes.', [
                 'exception' => $error,
             ]);
 
             return response()->json([
-                'message' => 'No se completó la carga. No se importó ningún participante.',
+                'message' => 'No se completó la carga. No se importó ningún solicitante.',
                 'errores' => [[
                     'fila' => null,
                     'campo' => 'Archivo',
@@ -66,14 +66,14 @@ class ParticipantesLoteController extends Controller
 
         if ($resultado['errores'] !== []) {
             return response()->json([
-                'message' => 'No se importó ningún participante. Corrige los errores indicados y vuelve a cargar el archivo.',
+                'message' => 'No se importó ningún solicitante. Corrige los errores indicados y vuelve a cargar el archivo.',
                 'errores' => $resultado['errores'],
             ], 422);
         }
 
         $cantidad = $resultado['importados'];
         return response()->json([
-            'message' => 'Se registraron correctamente '.$cantidad.' participante'.($cantidad === 1 ? '' : 's').'.',
+            'message' => 'Se registraron correctamente '.$cantidad.' solicitante'.($cantidad === 1 ? '' : 's').'.',
             'importados' => $cantidad,
         ]);
     }

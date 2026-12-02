@@ -471,6 +471,9 @@ Route::get('/seguimientos/create', [SeguimientoController::class, 'create'])->na
 Route::post('/seguimientos', [SeguimientoController::class, 'store'])
     ->name('seguimientos_store')
     ->middleware(['permiso:seguimientos_tramite.iniciar', 'throttle:10,1']);
+Route::post('/seguimientos/carga-lote', [SeguimientoController::class, 'importarTramitesLote'])
+    ->name('seguimientos_lote_store')
+    ->middleware(['permiso:seguimientos_tramite.iniciar', 'permiso:seguimientos_tramite.gestionar', 'throttle:3,1']);
 Route::get('/seguimientos/{seguimiento}/historial', [SeguimientoController::class, 'historial'])->name('seguimientos_tramite_historial')->middleware('permiso:seguimientos_tramite.historial');
 Route::post('/seguimientos/{seguimiento}/asignar-tecnico', [SeguimientoController::class, 'asignarTecnico'])->name('seguimientos_asignar_tecnico')->middleware('permiso:seguimientos_tramite.gestionar');
 Route::post('/seguimientos/{seguimiento}/derivar-tecnico', [SeguimientoController::class, 'derivarTecnico'])->name('seguimientos_derivar_tecnico')->middleware('permiso:seguimientos_tramite.gestionar');
