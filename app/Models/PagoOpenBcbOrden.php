@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PagoOpenBcbOrden extends Model
 {
+    use SoftDeletes, Auditable;
+
     protected $table = 'pagos_openbcb_ordenes';
 
     protected $fillable = [
-        'id_pago_openbcb',
-        'id_orden_destinatario',
+        'id_pagos_openbcb',
+        'codigo_orden_destinatario',
         'cod_moneda',
         'importe',
-        'fecha',
+        'fecha_operacion',
         'ci_nit_originante',
         'nombre_originante',
         'cuenta_origen',
@@ -24,21 +28,21 @@ class PagoOpenBcbOrden extends Model
         'metadata',
     ];
 
-    // Convierte automáticamente estos campos a tipos utilizables en Laravel.
+    // Convierte el importe, la fecha y los metadatos a tipos utilizables en PHP.
     protected $casts = [
         'importe' => 'decimal:2',
-        'fecha' => 'datetime',
+        'fecha_operacion' => 'datetime',
         'metadata' => 'array',
     ];
 
-    // Relacion muchos a uno (muchas órdenes de pago pertenecen a un código QR de OpenBCB)
+    // Relacion uno a uno (una orden de pago pertenece a un solo código QR)
     public function pagoOpenBcb()
     {
         return $this->belongsTo(
             PagoOpenBcb::class,
-            'id_pago_openbcb'
+            'id_pagos_openbcb'
         );
     }
 
-    
+
 }

@@ -4,6 +4,7 @@ use App\Http\Controllers\TerritorioController;
 use App\Http\Controllers\FabricanteController;
 use App\Http\Controllers\ClasificacionToxicologicaController;
 use App\Http\Controllers\PersonaController;
+use App\Http\Controllers\ParticipantesLoteController;
 use App\Http\Controllers\NaturalController;
 use App\Http\Controllers\TipoEmpresaController;
 use App\Http\Controllers\EmpresaController;
@@ -122,6 +123,9 @@ Route::delete('/territorios/{territorio}', [TerritorioController::class, 'destro
 Route::get('/personas', [PersonaController::class, 'index'])->name('personas_index');
 Route::get('/personas/create', [PersonaController::class, 'create'])->name('personas_create');
 Route::post('/personas', [PersonaController::class, 'store'])->name('personas_store');
+Route::post('/personas/carga-lote', [ParticipantesLoteController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('personas_lote_importar');
 Route::get('/personas/territorios/{territorio}/hijos', [PersonaController::class, 'territoriosHijos'])
     ->name('personas_territorios_hijos');
 Route::get('/personas/territorios/{territorio}/ruta', [PersonaController::class, 'rutaTerritorio'])

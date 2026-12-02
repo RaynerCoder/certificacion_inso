@@ -32,6 +32,9 @@ return new class extends Migration
 
             // Regla de vigencia: por ejemplo 30_DIAS, 6_MESES, 4_ANIOS o INDEFINIDA.
             $table->string('vigencia', 30)->nullable();
+
+            // Configuración del QR asociada a este tipo de certificado.
+            $table->json('configuracion_qr')->nullable();
             
             // Estado general del tipo de certificado: ACTIVO, INACTIVO, etc.
             $table->string('estado', 50)->default('ACTIVO');

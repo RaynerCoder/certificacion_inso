@@ -14,18 +14,23 @@ return new class extends Migration
         Schema::create('pagos_openbcb', function (Blueprint $table) {
             $table->id();
 
-            // Pago de nuestro sistema para el cual se generó el QR.
-            // No usamos unique porque un pago podría necesitar otro QR si el anterior vence.
+            // Pago local que originó el QR.
             $table->foreignId('id_pago')->constrained('pagos');
 
-            // Identificador que OpenBCB devuelve al generar el QR.
-            $table->string('id_qr', 100)->nullable()->unique();
+            // Código que OpenBCB devuelve al generar el QR.
+            $table->string('codigo_qr', 100)->nullable()->unique();
 
-            
-            // Ruta donde guardaremos la imagen del QR.
-            // Ejemplo: openbcb/qr/QR-123456.jpg
-            $table->string('imagen_qr_path', 255)->nullable();     
-            
+            // Datos del QR necesarios para mostrarlo y validar el pago recibido.
+            $table->decimal('importe', 15, 2);
+            $table->string('cod_moneda', 3);
+            $table->string('cuenta_destino', 100);
+            $table->dateTime('fecha_vencimiento')->nullable();
+            $table->text('glosa')->nullable();
+            $table->boolean('unico_uso')->default(true);
+            $table->json('datos_solicitud')->nullable();
+
+            // Ruta local donde se guarda la imagen del QR.
+            $table->string('imagen_qr_path', 255)->nullable();
 
             // Auditoria de usuario sobre altas, cambios y bajas.
             $table->foreignId('id_usuario_registro')->nullable()->constrained('users');
@@ -33,7 +38,7 @@ return new class extends Migration
             $table->foreignId('id_usuario_eliminacion')->nullable()->constrained('users');
 
             $table->timestamps();
-            $table->softDeletes(); 
+            $table->softDeletes();
         });
     }
 

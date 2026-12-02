@@ -16,11 +16,15 @@ return new class extends Migration
 
             // OpenBCB envía estos datos:
 
-            // Relaciona esta orden con el QR guardado en pagos_openbcb.
-            $table->foreignId('id_pago_openbcb')->constrained('pagos_openbcb');
+            // QR al que pertenece la orden informada por OpenBCB.
+            $table->foreignId('id_pagos_openbcb')->constrained('pagos_openbcb');
+            $table->unique(
+                'id_pagos_openbcb',
+                'pagos_openbcb_ordenes_id_pagos_openbcb_unique'
+            );
 
-            // Identificador de la operación bancaria enviado por OpenBCB.
-            $table->string('id_orden_destinatario', 100)->unique();
+            // Código externo de la orden. No es una clave foránea.
+            $table->string('codigo_orden_destinatario', 100)->unique();
 
             // Moneda utilizada en el pago. Normalmente será BOB.
             $table->string('cod_moneda', 3);
@@ -28,10 +32,10 @@ return new class extends Migration
             // Monto pagado informado por OpenBCB.
             $table->decimal('importe', 15, 2);
 
-            // Fecha y hora de la operación enviada por OpenBCB.
-            $table->dateTime('fecha');
+            // La notificación puede no traer la fecha; se completa al consultar el QR.
+            $table->dateTime('fecha_operacion')->nullable();
 
-            // CI o NIT del titular de la cuenta que realizó el pago.
+            // Datos del originante, usando la terminología del contrato OpenBCB.
             $table->string('ci_nit_originante', 30)->nullable();
 
             // Nombre del titular que realizó el pago.
@@ -55,7 +59,13 @@ return new class extends Migration
             // Información adicional recibida en metaData.
             $table->json('metadata')->nullable();
 
+            // Auditoria de usuario sobre altas, cambios y bajas.
+            $table->foreignId('id_usuario_registro')->nullable()->constrained('users');
+            $table->foreignId('id_usuario_modificacion')->nullable()->constrained('users');
+            $table->foreignId('id_usuario_eliminacion')->nullable()->constrained('users');
+
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 

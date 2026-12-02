@@ -40,6 +40,9 @@ return new class extends Migration
             // ESTIRAR, CONTENER o CUBRIR. Debe usarse igual en diseño e impresión.
             $table->string('ajuste_fondo', 50)->default('ESTIRAR');
 
+            // Compensa el borde físico de impresoras que no imprimen a sangre.
+            $table->unsignedTinyInteger('sangrado_fondo')->default(2)->after('ajuste_fondo');
+
             // Controla si el diseñador muestra la plantilla cargada o una hoja blanca.
             $table->string('fondo_trabajo', 50)->default('PLANTILLA');
 

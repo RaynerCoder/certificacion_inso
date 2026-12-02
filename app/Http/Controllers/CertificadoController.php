@@ -18,8 +18,9 @@ use App\Models\RequisitoCertificado;
 use App\Models\RequisitoTipoCertificado;
 use App\Models\TipoCertificado;
 use App\Models\User;
-use App\Services\DescargaCertificadoService;
+use App\Services\AccesoAreasFuncionarioService;
 use App\Services\ArchivoPrivadoService;
+use App\Services\DescargaCertificadoService;
 use App\Services\ExpedienteTramiteService;
 use App\Services\GestionTramitadoresService;
 use App\Services\PlantillaCertificadoStorageService;
@@ -1254,7 +1255,7 @@ class CertificadoController extends Controller
             : response()->download($rutaDocumento, $this->descargasCertificados->nombreDocumento($emision), $cabeceras);
     }
 
-    /** Descarga en un ZIP los PDF seleccionados desde la bandeja institucional. */
+    /** Descarga en un ZIP los PDF seleccionados desde la bandeja de emitidos. */
     public function descargarEmisionesLote(Request $solicitud)
     {
         abort_unless($solicitud->user()?->puede('certificados.emitir'), 403);
@@ -3709,6 +3710,7 @@ class CertificadoController extends Controller
         return (bool) $usuario
             && $certificado->puedeEmitirse()
             && $usuario->puede('certificados.emitir')
+            && $this->usuarioPuedeAccederAreaCertificado($certificado)
             && (
                 $usuario->tieneRol('administrador')
                 || $usuario->tieneRol('funcionario')
@@ -3739,7 +3741,7 @@ class CertificadoController extends Controller
             );
 
         if ($esUsuarioInterno) {
-            return true;
+            return $this->usuarioPuedeAccederAreaCertificado($certificado);
         }
 
         return collect([
@@ -3765,12 +3767,26 @@ class CertificadoController extends Controller
             || $this->usuarioTieneCargoActivo($usuario);
 
         if ($esUsuarioInterno) {
-            return true;
+            return $this->usuarioPuedeAccederAreaCertificado($certificado);
         }
 
         // El solicitante recibe el documento una vez emitido; si vence conserva su respaldo histórico.
         return in_array($certificado->estado, ['EMITIDO', 'VENCIDO'], true)
             && $this->gestionTramitadores->usuarioPuedeConsultarTramite($usuario, $certificado);
+    }
+
+    private function usuarioPuedeAccederAreaCertificado(Certificado $certificado): bool
+    {
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
+
+        if ($idsAreas === null) {
+            return true;
+        }
+
+        $certificado->loadMissing('tipoCertificado');
+        $idArea = $certificado->tipoCertificado?->id_area;
+
+        return $idArea !== null && in_array((int) $idArea, $idsAreas, true);
     }
 
     // USUARIOS A NOTIFICAR

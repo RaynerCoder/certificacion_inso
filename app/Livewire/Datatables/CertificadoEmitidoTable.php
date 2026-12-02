@@ -4,6 +4,7 @@ namespace App\Livewire\Datatables;
 
 use App\Models\Area;
 use App\Models\CertificadoEmitido;
+use App\Services\AccesoAreasFuncionarioService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
@@ -187,23 +188,41 @@ class CertificadoEmitidoTable extends DataTableComponent
             return $consulta->whereRaw('1 = 0');
         }
 
-        // Esta bandeja es institucional: por ahora todo usuario con permiso
-        // de emisión consulta todos los documentos oficiales, sin filtrarlos
-        // por el área configurada en el tipo de certificado.
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
+
+        if ($idsAreas !== null) {
+            if ($idsAreas === []) {
+                return $consulta->whereRaw('1 = 0');
+            }
+
+            $consulta->whereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+                $tipo->whereIn('id_area', $idsAreas));
+        }
+
         return $consulta;
     }
 
     public function filters(): array
     {
-        $areas = Area::query()
+        $accesoAreas = app(AccesoAreasFuncionarioService::class);
+        $idsAreas = $accesoAreas->idsAreasVisibles(auth()->user());
+
+        $consultaAreas = Area::query()
             ->where('estado', 1)
-            ->orderBy('nombre')
-            ->pluck('nombre', 'id')
-            ->all();
+            ->orderBy('nombre');
+
+        if ($idsAreas !== null) {
+            $consultaAreas->whereIn('id', $idsAreas);
+        }
+
+        $areas = $consultaAreas->pluck('nombre', 'id')->all();
+        $opcionTodasLasAreas = $idsAreas === null
+            ? 'Todas las áreas'
+            : ($areas === [] ? 'Sin áreas asignadas' : 'Todas mis áreas');
 
         return [
             SelectFilter::make('Área responsable')
-                ->options(['' => 'Todas las áreas'] + $areas)
+                ->options(['' => $opcionTodasLasAreas] + $areas)
                 ->filter(function (Builder $consulta, string $idArea) {
                     if ($idArea === '') {
                         return;

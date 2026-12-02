@@ -80,7 +80,7 @@ class SeguimientoController extends Controller
             $request->routeIs('seguimientos_tramites_registrados_funcionario') => [
                 'bandeja' => 'registrados',
                 'titulo' => 'Trámites registrados',
-                'descripcion' => 'Consulte los trámites que registró personalmente desde INSO.',
+                'descripcion' => 'Consulte los trámites según las áreas autorizadas de su usuario.',
                 'vista' => 'seguimientos_certificados.tramites_registrados_funcionario.index',
                 'requiere_funcionario' => true,
             ],
@@ -98,7 +98,7 @@ class SeguimientoController extends Controller
             $request->routeIs('seguimientos_finalizados') => [
                 'bandeja' => 'finalizados',
                 'titulo' => 'Trámites finalizados',
-                'descripcion' => 'Listado de trámites cerrados y listos para imprimir su certificado.',
+                'descripcion' => 'Consulte los trámites finalizados según las áreas autorizadas de su usuario.',
                 'vista' => 'seguimientos_certificados.tramites_finalizados.index',
                 'requiere_funcionario' => true,
             ],

@@ -5,6 +5,7 @@ namespace App\Livewire\Datatables;
 use App\Models\Certificado;
 use App\Models\Persona;
 use App\Models\Seguimiento;
+use App\Services\AccesoAreasFuncionarioService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ class SeguimientoTable extends DataTableComponent
 
     // Nombre interno de la bandeja. Debe coincidir con las opciones del menú.
     // recibidas: trámites para atender; enviadas: mis trámites del solicitante.
-    // registrados: trámites creados por el usuario interno; todos y finalizados: consulta interna.
+    // registrados y finalizados: limitados a las áreas asignadas; todos: consulta general.
     public string $bandeja = 'recibidas';
 
     public function configure(): void
@@ -58,7 +59,7 @@ class SeguimientoTable extends DataTableComponent
         // Cada opción del menú usa la misma tabla, pero con un filtro distinto.
         return match ($this->bandeja) {
             'enviadas' => $this->filtrarSolicitudesEnviadas($query),
-            'registrados' => $this->filtrarTramitesRegistradosPorMi($query),
+            'registrados' => $this->filtrarTramitesRegistradosPorArea($query),
             'recibidas' => $this->filtrarSolicitudesRecibidas($query),
             'todos' => $this->filtrarTodosLosTramites($query),
             'finalizados' => $this->filtrarTramitesFinalizados($query),
@@ -101,7 +102,7 @@ class SeguimientoTable extends DataTableComponent
     {
         return match ($this->bandeja) {
             'enviadas' => $this->columnasMisTramites(),
-            'registrados' => $this->columnasTramitesRegistradosPorMi(),
+            'registrados' => $this->columnasTramitesRegistradosPorArea(),
             'recibidas' => $this->columnasTramitesAtender(),
             'todos' => $this->columnasConsultaGeneral(),
             'finalizados' => $this->columnasTramitesFinalizados(),
@@ -123,8 +124,8 @@ class SeguimientoTable extends DataTableComponent
         ];
     }
 
-    // El personal INSO ve las mismas columnas, pero los registros se filtran por quien los creó.
-    private function columnasTramitesRegistradosPorMi(): array
+    // El personal ve los trámites correspondientes a sus áreas autorizadas.
+    private function columnasTramitesRegistradosPorArea(): array
     {
         return $this->columnasMisTramites();
     }
@@ -396,12 +397,10 @@ class SeguimientoTable extends DataTableComponent
                     ->orWhereHas('seguimientos', fn (Builder $asignados) => $asignados->where('id_usuario_siguiente', $usuario->id)))));
     }
 
-    // No muestra trámites de otros funcionarios, aunque el usuario conozca su código o URL.
-    private function filtrarTramitesRegistradosPorMi(Builder $query): Builder
+    // Trámites registrados por cualquiera dentro de las áreas autorizadas del usuario.
+    private function filtrarTramitesRegistradosPorArea(Builder $query): Builder
     {
-        return $query->whereHas('certificado', function (Builder $certificado) {
-            $certificado->where('id_usuario_registro', auth()->id());
-        });
+        return $this->filtrarPorAreasResponsables($query);
     }
 
     // Trámites para atender:
@@ -434,11 +433,15 @@ class SeguimientoTable extends DataTableComponent
             return $query->whereRaw('1 = 0');
         }
 
-        return $query
+        $query = $query
             ->whereHas('certificado', function (Builder $consulta) {
                 $consulta->whereIn('estado', ['APROBADO', 'EMITIDO'])
                     ->orWhereHas('seguimientos', fn (Builder $movimiento) => $movimiento->where('estado', 'FINALIZADO'));
-            })
+            });
+
+        $query = $this->filtrarPorAreasResponsables($query);
+
+        return $query
             ->orderByDesc(
                 DB::table('seguimientos as finalizados')
                     ->selectRaw('MAX(finalizados.fecha_final)')
@@ -447,6 +450,22 @@ class SeguimientoTable extends DataTableComponent
                     ->whereNull('finalizados.deleted_at')
             )
             ->latest('id');
+    }
+
+    private function filtrarPorAreasResponsables(Builder $query): Builder
+    {
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
+
+        if ($idsAreas === null) {
+            return $query;
+        }
+
+        if ($idsAreas === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+            $tipo->whereIn('id_area', $idsAreas));
     }
 
     private function usuarioPuedeConsultarTodosLosTramites(): bool

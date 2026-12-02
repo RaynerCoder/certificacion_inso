@@ -111,11 +111,13 @@ class OpenBcbPagoController extends Controller
         // Busca el QR más reciente generado para este pago.
         $ultimoQrOpenBcb = $pago->codigosQrOpenBcb()->latest('id')->first();
 
-        // La solicitud enviada a OpenBCB configura una vigencia de 24 horas.
+        // Usa la fecha guardada; para filas antiguas sin vencimiento usa la vigencia anterior de 24 horas.
+        $fechaVencimientoQr = $ultimoQrOpenBcb?->fecha_vencimiento
+            ?? $ultimoQrOpenBcb?->created_at?->copy()->addDay();
+
         $qrContinuaVigente = $ultimoQrOpenBcb
             && filled($ultimoQrOpenBcb->imagen_qr_path)
-            && $ultimoQrOpenBcb->created_at
-            && $ultimoQrOpenBcb->created_at->copy()->addDay()->isFuture();
+            && $fechaVencimientoQr?->isFuture();
 
         if ($qrContinuaVigente) {
             return response()->json([
@@ -124,7 +126,7 @@ class OpenBcbPagoController extends Controller
                 'datos' => [
                     'idPagoOpenBcb' => $ultimoQrOpenBcb->id,
                     'idPago' => $pago->id,
-                    'idQr' => $ultimoQrOpenBcb->id_qr,
+                    'idQr' => $ultimoQrOpenBcb->codigo_qr,
                     'qrExistente' => true,
                 ],
             ]);
@@ -223,7 +225,14 @@ class OpenBcbPagoController extends Controller
         // Guardamos la relación entre el pago y el QR generado.
         $pagoOpenBcb = PagoOpenBcb::create([
             'id_pago' => $pago->id,
-            'id_qr' => $idQr,
+            'codigo_qr' => $idQr,
+            'importe' => $datosParaGenerarQr['importe'],
+            'cod_moneda' => $datosParaGenerarQr['codMoneda'],
+            'cuenta_destino' => $datosParaGenerarQr['cuentaDestino'],
+            'fecha_vencimiento' => $datosParaGenerarQr['fechaVencimiento'],
+            'glosa' => $datosParaGenerarQr['glosa'],
+            'unico_uso' => $datosParaGenerarQr['unicoUso'],
+            'datos_solicitud' => $datosParaGenerarQr,
             'imagen_qr_path' => $imagenQrPath,
         ]);
 
@@ -234,7 +243,7 @@ class OpenBcbPagoController extends Controller
             'datos' => [
                 'idPagoOpenBcb' => $pagoOpenBcb->id,
                 'idPago' => $pago->id,
-                'idQr' => $pagoOpenBcb->id_qr,
+                'idQr' => $pagoOpenBcb->codigo_qr,
             ],
         ]);
     }
@@ -254,7 +263,7 @@ class OpenBcbPagoController extends Controller
         $this->validarAccesoAlPago($solicitud, $pago);
 
         // No es posible consultar OpenBCB si todavía no tenemos su idQr.
-        if (!$pagoOpenBcb->id_qr) {
+        if (!$pagoOpenBcb->codigo_qr) {
             return response()->json([
                 'finalizado' => false,
                 'mensaje' => 'Este registro todavía no tiene un identificador de QR.',
@@ -262,7 +271,7 @@ class OpenBcbPagoController extends Controller
         }
 
         // En modo mock consulta el simulador; en modo real consulta GET /v1/qr/{idQR}.
-        $respuesta = $this->openBcbGateway->consultarQr($pagoOpenBcb->id_qr);
+        $respuesta = $this->openBcbGateway->consultarQr($pagoOpenBcb->codigo_qr);
 
         // Verificamos que OpenBCB haya procesado correctamente la consulta.
         if (!data_get($respuesta, 'finalizado', false)) {
@@ -289,19 +298,22 @@ class OpenBcbPagoController extends Controller
 
             // Buscamos dentro de este QR la operación identificada por OpenBCB.
             // Si ya existe actualizamos sus datos; si no existe la registramos.
-            $pagoOpenBcb->ordenes()->updateOrCreate(
+            $pagoOpenBcb->orden()->updateOrCreate(
                 [
-                    'id_orden_destinatario' => $idOrdenDestinatario,
+                    'codigo_orden_destinatario' => $idOrdenDestinatario,
                 ],
                 [
                     'cod_moneda' => data_get($orden, 'codMoneda'),
                     'importe' => data_get($orden, 'importe'),
-                    'fecha' => data_get($orden, 'fecha'),
+                    'fecha_operacion' => data_get($orden, 'fecha'),
                     'ci_nit_originante' => data_get($orden, 'ciNitOriginante'),
                     'nombre_originante' => data_get($orden, 'nombreOriginante'),
                     'cuenta_origen' => data_get($orden, 'cuentaOrigen'),
                     'eif_origen' => data_get($orden, 'eifOrigen'),
                     'estado' => data_get($orden, 'estado'),
+                    'eif' => data_get($orden, 'eif'),
+                    'tipo_notificacion' => data_get($orden, 'tipoNotificacion'),
+                    'metadata' => data_get($orden, 'metaData', data_get($respuesta, 'datos.metaData')),
                 ]
             );
         }
@@ -311,7 +323,7 @@ class OpenBcbPagoController extends Controller
             'mensaje' => data_get($respuesta, 'mensaje'),
             'datos' => [
                 'idQr' => data_get($respuesta, 'datos.idQr'),
-                'ordenes' => $pagoOpenBcb->ordenes()->get(),
+                'orden' => $pagoOpenBcb->orden,
             ],
         ]);
     }
