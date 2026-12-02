@@ -53,6 +53,11 @@ class ImportadorParticipantesExcel
         try {
             $libro = $this->leerLibro($archivo);
         } catch (Throwable $error) {
+            Log::warning('No se pudo leer el Excel de carga por lote de participantes.', [
+                'exception_class' => get_class($error),
+                'exception_message' => $error->getMessage(),
+            ]);
+
             return $this->resultadoConError(
                 'Archivo',
                 'No se pudo leer el Excel. Descarga nuevamente la plantilla y conserva sus encabezados.'
