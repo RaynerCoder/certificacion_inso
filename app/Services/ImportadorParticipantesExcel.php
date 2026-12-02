@@ -377,7 +377,29 @@ class ImportadorParticipantesExcel
             throw new \RuntimeException('El archivo no es un libro XLSX.');
         }
 
-        $archivoZip = new PharData($ruta, \FilesystemIterator::SKIP_DOTS, null, \Phar::ZIP);
+        $rutaTemporal = tempnam(sys_get_temp_dir(), 'participantes_');
+        if ($rutaTemporal === false) {
+            throw new \RuntimeException('No se pudo preparar el archivo temporal para leer el Excel.');
+        }
+
+        $rutaZip = $rutaTemporal.'.zip';
+
+        try {
+            if (! @rename($rutaTemporal, $rutaZip) || ! @copy($ruta, $rutaZip)) {
+                throw new \RuntimeException('No se pudo preparar el archivo temporal para leer el Excel.');
+            }
+
+            return $this->leerLibroDesdeZip($rutaZip);
+        } finally {
+            @unlink($rutaZip);
+            @unlink($rutaTemporal);
+        }
+    }
+
+    /** @return array{filas:array<int, array{celdas:array<int,string>,formulas:array<int,true>}>} */
+    private function leerLibroDesdeZip(string $rutaZip): array
+    {
+        $archivoZip = new PharData($rutaZip, \FilesystemIterator::SKIP_DOTS, null, \Phar::ZIP);
         $cantidadEntradas = 0;
         $tamanoDescomprimido = 0;
 
