@@ -249,6 +249,7 @@ class CertificadoController extends Controller
         return view('certificados.plantilla_certificado.show', [
             'tipoCertificado' => $tipoCertificado,
             'plantilla' => $plantillaCertificado,
+            'puedeEditar' => $plantillaCertificado->puedeEditar(auth()->user()),
         ]);
     }
 
@@ -262,6 +263,8 @@ class CertificadoController extends Controller
 
     public function editarPlantilla(Request $solicitud, PlantillaCertificado $plantillaCertificado)
     {
+        $this->autorizarEdicionPlantilla($plantillaCertificado);
+
         $plantillaCertificado->loadMissing('tipoCertificado', 'elementos.columnas');
         $tipoCertificado = $plantillaCertificado->tipoCertificado;
         $plantillaOrigen = $solicitud->integer('origen')
@@ -281,6 +284,8 @@ class CertificadoController extends Controller
 
     public function actualizarPlantilla(Request $solicitud, PlantillaCertificado $plantillaCertificado)
     {
+        $this->autorizarEdicionPlantilla($plantillaCertificado);
+
         $datos = $this->validarPlantillaCertificado($solicitud);
         $plantillaOrigen = ! empty($datos['form_id_plantilla_origen'])
             ? PlantillaCertificado::with('elementos.columnas')->findOrFail($datos['form_id_plantilla_origen'])
@@ -2060,6 +2065,18 @@ class CertificadoController extends Controller
         });
 
         return compact('tiposCertificados', 'personas', 'requisitosPorTipoCertificado');
+    }
+
+    /**
+     * Protege tanto la pantalla como el guardado ante solicitudes directas de usuarios no autorizados.
+     */
+    private function autorizarEdicionPlantilla(PlantillaCertificado $plantillaCertificado): void
+    {
+        abort_unless(
+            $plantillaCertificado->puedeEditar(auth()->user()),
+            403,
+            'No tiene permiso para editar esta plantilla.'
+        );
     }
 
     private function datosPlantillaCertificado(): array

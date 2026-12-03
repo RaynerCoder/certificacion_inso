@@ -35,6 +35,20 @@ class PlantillaCertificado extends Model
         'diseno_fabric_json' => 'array',
     ];
 
+    /**
+     * Solo el creador, un administrador o el superadministrador puede editar la plantilla.
+     */
+    public function puedeEditar(?User $usuario): bool
+    {
+        if (! $usuario) {
+            return false;
+        }
+
+        return $usuario->esSuperAdministrador()
+            || $usuario->tieneRol('administrador')
+            || (int) $this->id_usuario_registro === (int) $usuario->id;
+    }
+
     // Relación muchos a uno (muchas plantillas pertenecen a un tipo de certificado)
     public function tipoCertificado()
     {

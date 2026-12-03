@@ -1,7 +1,9 @@
 <div class="plantillas-certificado-acciones">
-    <x-wire-button href="{{ route('certificados_plantillas_edit', $plantillaCertificado) }}" blue xs>
-        Editar
-    </x-wire-button>
+    @if ($puedeEditar)
+        <x-wire-button href="{{ route('certificados_plantillas_edit', $plantillaCertificado) }}" blue xs>
+            Editar
+        </x-wire-button>
+    @endif
 
     <form action="{{ route('certificados_plantillas_reutilizar', $plantillaCertificado) }}" method="POST"
         class="reuse-form-plantilla m-0" data-plantilla-nombre="{{ $plantillaCertificado->nombre }}">
