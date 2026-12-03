@@ -36,9 +36,9 @@ class PlantillaCertificado extends Model
     ];
 
     /**
-     * Solo el creador, un administrador o el superadministrador puede editar la plantilla.
+     * Solo el creador, un administrador o el superadministrador puede cambiar la plantilla.
      */
-    public function puedeEditar(?User $usuario): bool
+    public function puedeModificar(?User $usuario): bool
     {
         if (! $usuario) {
             return false;

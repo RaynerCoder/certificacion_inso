@@ -73,7 +73,7 @@ class PlantillaCertificadoTable extends DataTableComponent
                 ->label(function ($fila) {
                     return view('certificados.plantilla_certificado.accion', [
                         'plantillaCertificado' => $fila,
-                        'puedeEditar' => $fila->puedeEditar(auth()->user()),
+                        'puedeModificar' => $fila->puedeModificar(auth()->user()),
                     ]);
                 }),
         ];

@@ -249,7 +249,7 @@ class CertificadoController extends Controller
         return view('certificados.plantilla_certificado.show', [
             'tipoCertificado' => $tipoCertificado,
             'plantilla' => $plantillaCertificado,
-            'puedeEditar' => $plantillaCertificado->puedeEditar(auth()->user()),
+            'puedeModificar' => $plantillaCertificado->puedeModificar(auth()->user()),
         ]);
     }
 
@@ -263,7 +263,7 @@ class CertificadoController extends Controller
 
     public function editarPlantilla(Request $solicitud, PlantillaCertificado $plantillaCertificado)
     {
-        $this->autorizarEdicionPlantilla($plantillaCertificado);
+        $this->autorizarModificacionPlantilla($plantillaCertificado);
 
         $plantillaCertificado->loadMissing('tipoCertificado', 'elementos.columnas');
         $tipoCertificado = $plantillaCertificado->tipoCertificado;
@@ -284,7 +284,7 @@ class CertificadoController extends Controller
 
     public function actualizarPlantilla(Request $solicitud, PlantillaCertificado $plantillaCertificado)
     {
-        $this->autorizarEdicionPlantilla($plantillaCertificado);
+        $this->autorizarModificacionPlantilla($plantillaCertificado);
 
         $datos = $this->validarPlantillaCertificado($solicitud);
         $plantillaOrigen = ! empty($datos['form_id_plantilla_origen'])
@@ -357,6 +357,8 @@ class CertificadoController extends Controller
      */
     public function eliminarPlantilla(PlantillaCertificado $plantillaCertificado)
     {
+        $this->autorizarModificacionPlantilla($plantillaCertificado);
+
         $relacionesEncontradas = $this->relacionesQueImpidenInactivarPlantilla($plantillaCertificado);
 
         if ($relacionesEncontradas !== []) {
@@ -2068,14 +2070,14 @@ class CertificadoController extends Controller
     }
 
     /**
-     * Protege tanto la pantalla como el guardado ante solicitudes directas de usuarios no autorizados.
+     * Protege las rutas de edición, guardado y eliminación ante solicitudes directas no autorizadas.
      */
-    private function autorizarEdicionPlantilla(PlantillaCertificado $plantillaCertificado): void
+    private function autorizarModificacionPlantilla(PlantillaCertificado $plantillaCertificado): void
     {
         abort_unless(
-            $plantillaCertificado->puedeEditar(auth()->user()),
+            $plantillaCertificado->puedeModificar(auth()->user()),
             403,
-            'No tiene permiso para editar esta plantilla.'
+            'No tiene permiso para modificar esta plantilla.'
         );
     }
 

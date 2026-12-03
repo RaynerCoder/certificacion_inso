@@ -1,5 +1,5 @@
 <div class="plantillas-certificado-acciones">
-    @if ($puedeEditar)
+    @if ($puedeModificar)
         <x-wire-button href="{{ route('certificados_plantillas_edit', $plantillaCertificado) }}" blue xs>
             Editar
         </x-wire-button>
@@ -13,12 +13,14 @@
         </x-wire-button>
     </form>
 
-    <form action="{{ route('certificados_plantillas_destroy', $plantillaCertificado) }}" method="POST"
-        class="delete-form-plantilla m-0">
-        @csrf
-        @method('DELETE')
-        <x-wire-button type="submit" red xs>
-            Eliminar
-        </x-wire-button>
-    </form>
+    @if ($puedeModificar)
+        <form action="{{ route('certificados_plantillas_destroy', $plantillaCertificado) }}" method="POST"
+            class="delete-form-plantilla m-0">
+            @csrf
+            @method('DELETE')
+            <x-wire-button type="submit" red xs>
+                Eliminar
+            </x-wire-button>
+        </form>
+    @endif
 </div>
