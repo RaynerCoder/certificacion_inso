@@ -1541,13 +1541,29 @@ function crearEditorPlantilla(elementoCanvas) {
             return;
         }
 
-        guardarHistorial();
-        const posicion = objeto.isEditing ? objeto.selectionStart : objeto.text.length;
+        // Conserva la edición del texto para que el siguiente espacio o carácter
+        // se escriba en el certificado y no active los atajos del lienzo.
+        const yaEstabaEditando = objeto.isEditing;
+        const inicio = yaEstabaEditando ? objeto.selectionStart : objeto.text.length;
+        const fin = yaEstabaEditando ? objeto.selectionEnd : inicio;
+        if (yaEstabaEditando) {
+            guardarHistorial();
+        } else {
+            objeto.enterEditing();
+        }
+
+        // Fabric inserta el marcador moviendo también sus estilos por carácter;
+        // asignar objeto.text directamente podía dejar el cursor y los campos previos desfasados.
         const valor = marcador(codigo);
-        objeto.text = `${objeto.text.slice(0, posicion)}${valor}${objeto.text.slice(posicion)}`;
-        objeto.selectionStart = posicion + valor.length;
-        objeto.selectionEnd = posicion + valor.length;
-        objeto.initDimensions();
+        objeto.insertChars(valor, undefined, inicio, fin);
+        const cursor = inicio + objeto.graphemeSplit(valor).length;
+        objeto.selectionStart = cursor;
+        objeto.selectionEnd = cursor;
+        if (objeto.hiddenTextarea) {
+            objeto.hiddenTextarea.value = objeto.text;
+            objeto._updateTextarea?.();
+            objeto.hiddenTextarea.focus();
+        }
         sincronizarTexto(objeto);
         lienzo.requestRenderAll();
     }
@@ -2890,6 +2906,11 @@ function crearEditorPlantilla(elementoCanvas) {
             if (zoomAjustadoAutomaticamente) ajustarZoomAlArea();
         });
         document.addEventListener('keydown', (evento) => {
+            // Al escribir en una capa de texto, las teclas (incluido espacio)
+            // pertenecen al editor de texto y no a los atajos de movimiento.
+            const textoActivo = lienzo.getActiveObject();
+            if (textoActivo instanceof Textbox && textoActivo.isEditing) return;
+
             if (evento.key === 'Escape') {
                 if (lienzo.getActiveObjects().length) {
                     limpiarSeleccion();
