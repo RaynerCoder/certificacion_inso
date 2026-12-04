@@ -3087,17 +3087,17 @@ class CertificadoController extends Controller
     private function validarImagenRenderizada(?string $imagen, int $anchoEsperado, int $altoEsperado): ?string
     {
         if (! is_string($imagen)
-            || ! preg_match('/^data:image\/png;base64,([A-Za-z0-9+\/\r\n]+={0,2})$/', $imagen, $coincidencias)) {
+            || ! preg_match('/^data:image\/(png|jpeg);base64,([A-Za-z0-9+\/\r\n]+={0,2})$/', $imagen, $coincidencias)) {
             return null;
         }
 
-        $contenido = base64_decode($coincidencias[1], true);
+        $contenido = base64_decode($coincidencias[2], true);
         if ($contenido === false || strlen($contenido) > 36_000_000) {
             return null;
         }
 
         $medidas = @getimagesizefromstring($contenido);
-        if (! is_array($medidas) || ($medidas['mime'] ?? null) !== 'image/png') {
+        if (! is_array($medidas) || ($medidas['mime'] ?? null) !== 'image/'.$coincidencias[1]) {
             return null;
         }
 

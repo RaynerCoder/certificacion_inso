@@ -2023,6 +2023,15 @@
 
                     try {
                         await prepararVistaEmision();
+
+                        // Evita enviar un cuerpo mayor al límite típico de PHP (8 MB).
+                        // El render del certificado debe quedar por debajo para que
+                        // el servidor reciba una respuesta controlada y no un error 413.
+                        const campoDocumento = formulario.querySelector('[data-documento-renderizado]');
+                        if (!campoDocumento?.value || campoDocumento.value.length > 7_500_000) {
+                            throw new Error('El certificado sigue siendo demasiado pesado. Reduce el tamaño de las imágenes de la plantilla e intenta nuevamente.');
+                        }
+
                         if (textoProgreso) textoProgreso.textContent = 'Enviando certificado para su emisión…';
 
                         HTMLFormElement.prototype.submit.call(formulario);

@@ -32,6 +32,7 @@ class Natural extends Model
         'complemento',
         'expedido',
         'nombres',
+        'titulo_abreviado',
         'apellido_paterno',
         'apellido_materno',
         'apellido_casado',

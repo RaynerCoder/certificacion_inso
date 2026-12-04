@@ -523,7 +523,8 @@ class SeguimientoTable extends DataTableComponent
     }
 
     // Trámites finalizados:
-    // Incluye certificados aprobados/emitidos o seguimientos marcados como finalizados.
+    // Muestra trámites cerrados que todavía no tienen un documento vigente.
+    // Al anular todas sus emisiones, vuelve a aparecer para permitir reemitirlo.
     private function filtrarTramitesFinalizados(Builder $query): Builder
     {
         if (!$this->usuarioPuedeConsultarTodosLosTramites()) {
@@ -534,7 +535,11 @@ class SeguimientoTable extends DataTableComponent
             ->whereHas('certificado', function (Builder $consulta) {
                 $consulta->whereIn('estado', ['APROBADO', 'EMITIDO'])
                     ->orWhereHas('seguimientos', fn (Builder $movimiento) => $movimiento->where('estado', 'FINALIZADO'));
-            });
+            })
+            // EMITIDO y VENCIDO representan documentos oficiales no anulados.
+            // Si existe cualquiera, el trámite queda visible en Certificados emitidos.
+            ->whereDoesntHave('certificado.emisiones', fn (Builder $emision) =>
+                $emision->whereIn('estado', ['EMITIDO', 'VENCIDO']));
 
         $query = $this->filtrarPorAreasResponsables($query);
 

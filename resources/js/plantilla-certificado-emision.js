@@ -12,8 +12,8 @@ import {
 
 const SELECTOR = '[data-certificado-fabric-lienzo]';
 const DPI_BASE_NAVEGADOR = 96;
-// El respaldo PNG se guarda con un límite de resolución y tamaño que mantiene
-// legible el documento sin provocar solicitudes enormes al servidor.
+// El respaldo JPEG de alta calidad reduce el peso del formulario y mantiene
+// suficiente resolución para que el certificado se lea bien al imprimirlo.
 const DPI_DOCUMENTO = 240;
 const MAX_PIXELES_DOCUMENTO = 8_000_000;
 const FUENTES = FUENTES_CERTIFICADO;
@@ -23,7 +23,7 @@ function numero(valor, predeterminado = 0) {
     return Number.isFinite(convertido) ? convertido : predeterminado;
 }
 
-// Exporta el respaldo del certificado a 360 DPI sin superar un tamaño que pueda
+// Exporta el respaldo del certificado hasta 240 DPI sin superar un tamaño que pueda
 // consumir demasiada memoria cuando la plantilla use medidas personalizadas.
 function multiplicadorDocumento(ancho, alto) {
     const pixelesBase = Math.max(1, ancho * alto);
@@ -719,12 +719,13 @@ async function iniciarPrevisualizacion() {
         const fallback = document.querySelector('[data-certificado-html-fallback]');
         const campoDocumento = document.querySelector('[data-documento-renderizado]');
         const resultado = lienzo.toDataURL({
-            format: 'png',
+            format: 'jpeg',
+            quality: 0.92,
             multiplier: multiplicadorDocumento(lienzo.getWidth(), lienzo.getHeight()),
         });
 
         // El SVG mantiene textos, líneas y formas como vectores en la vista y al imprimir.
-        // El PNG de 300 DPI se conserva como respaldo para generar el PDF almacenado.
+        // El respaldo JPEG conserva alta resolución sin enviar un PNG muy pesado.
         if (salidaSvg) {
             salidaSvg.innerHTML = lienzo.toSVG();
             salidaSvg.hidden = false;
