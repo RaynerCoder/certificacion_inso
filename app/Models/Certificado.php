@@ -19,16 +19,35 @@ class Certificado extends Model
     ];
 
     public const ESTADOS_CERTIFICADO = [
-        'EN_REVISION' => 'EN REVISIÓN',
-        'OBSERVADO'   => 'OBSERVADO',
-        'APROBADO'    => 'APROBADO',
-        'RECHAZADO'   => 'RECHAZADO',
-        'EMITIDO'     => 'EMITIDO',
-        'VENCIDO'     => 'VENCIDO',
-        'ANULADO'     => 'ANULADO',
-        'PENDIENTE_PAGO' => 'PENDIENTE DE PAGO', // El trámite fue guardado, pero todavía debe confirmarse el pago.
-        'PAGO_CONFIRMADO' => 'PAGO CONFIRMADO', // El pago fue confirmado, pero el usuario todavía no envió la solicitud.            
-    ];    
+        // BORRADOR queda disponible como estado; todavía no se guarda ni se procesa parcialmente.
+        'BORRADOR' => 'Borrador',
+        'NO_ENVIADO' => 'No enviado',
+        'CANCELADO' => 'Cancelado',
+        'ENVIADO' => 'Enviado',
+        'POR_PAGAR' => 'Por pagar',
+        'PAGADO' => 'Pagado',
+        'RECEPCIONADO' => 'Recepcionado',
+        'EN_REVISION' => 'En revisión',
+        'OBSERVADO' => 'Observado',
+        'IMPROCEDENTE' => 'Improcedente',
+        'APROBADO' => 'Aprobado',
+        'EMITIDO' => 'Emitido',
+        'AMPLIADO' => 'Ampliado',
+        'UTILIZADO' => 'Utilizado',
+        'ANULADO' => 'Anulado',
+
+        // Se conservan porque la vigencia y los rechazos siguen teniendo reglas propias.
+        'VENCIDO' => 'Vencido',
+        'RECHAZADO' => 'Rechazado',
+    ];
+
+    /**
+     * No permite asignar BORRADOR manualmente hasta implementar su guardado parcial.
+     */
+    public static function estadosDisponiblesParaEdicion(): array
+    {
+        return array_diff_key(self::ESTADOS_CERTIFICADO, ['BORRADOR' => true]);
+    }
 
 
     // La fecha final representa la vigencia del documento, no el cierre del tramite.
@@ -135,7 +154,7 @@ class Certificado extends Model
 
 
     // Define si el tramite ya esta listo para emitir el certificado.
-    // Se centraliza aqui para usar la misma regla en vista, controlador y futuras plantillas.
+    // Se mantiene la regla existente basada en requisitos y seguimiento finalizado.
     public function puedeEmitirse(): bool
     {
         $tramiteFinalizado = $this->seguimientos()
@@ -146,6 +165,18 @@ class Certificado extends Model
             && (in_array($this->estado, ['APROBADO', 'EMITIDO'], true) || $tramiteFinalizado)
             && !$this->debeMarcarseComoVencido()
             && !in_array($this->estado, ['ANULADO', 'RECHAZADO'], true);
+    }
+
+    /**
+     * Confirma el pago sin permitir que un certificado cancelado u otro estado vuelva a PAGADO.
+     */
+    public function marcarComoPagado(): bool
+    {
+        if ($this->estado !== 'POR_PAGAR') {
+            return false;
+        }
+
+        return $this->update(['estado' => 'PAGADO']);
     }
 
 
@@ -190,8 +221,9 @@ class Certificado extends Model
     {
         $estadoBase = $estadoSolicitado ?: $this->estado;
 
-        // Estos estados son decisiones finales y no deben cambiar por fecha ni requisitos.
-        if (in_array($estadoBase, ['ANULADO', 'RECHAZADO'], true)) {
+        // BORRADOR solo está catalogado; queda fuera de las transiciones automáticas.
+        // Los estados finales tampoco deben cambiar por vigencia ni por requisitos antiguos.
+        if (in_array($estadoBase, ['BORRADOR', 'ANULADO', 'RECHAZADO', 'CANCELADO', 'NO_ENVIADO', 'IMPROCEDENTE'], true)) {
             return $estadoBase;
         }
 
@@ -201,6 +233,11 @@ class Certificado extends Model
 
         if ($estadoBase === 'EMITIDO' && $this->cumpleTodosLosRequisitos()) {
             return 'EMITIDO';
+        }
+
+        // Solo los estados de revisión pueden cambiar automáticamente por sus requisitos.
+        if (! in_array($estadoBase, ['EN_REVISION', 'OBSERVADO', 'APROBADO'], true)) {
+            return $estadoBase;
         }
 
         if ($this->tieneRequisitosObservados()) {
@@ -241,11 +278,7 @@ class Certificado extends Model
 
         // Antes de emitirse, el estado observado depende de los requisitos y no de la vigencia.
         $observados = static::query()
-            ->whereNotIn('estado', ['ANULADO', 'RECHAZADO', 'EMITIDO'])
-            ->where(function ($query) {
-                $query->whereNull('estado')
-                    ->orWhere('estado', '!=', 'OBSERVADO');
-            })
+            ->whereIn('estado', ['EN_REVISION', 'APROBADO'])
             ->whereHas('certificadoRequisitos', function ($query) {
                 $query->where('estado', 'OBSERVADO')
                     ->where(function ($query) {
@@ -263,10 +296,10 @@ class Certificado extends Model
     public static function claseEstadoCertificado(?string $estado): string
     {
         return match ($estado) {
-            'ACTIVO', 'APROBADO', 'EMITIDO' => 'bg-emerald-100 text-emerald-700',
-            'VENCIDO', 'ANULADO', 'RECHAZADO' => 'bg-rose-100 text-rose-700',
-            'OBSERVADO' => 'bg-amber-100 text-amber-700',
-            'EN_REVISION' => 'bg-cyan-100 text-cyan-700',
+            'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'bg-emerald-100 text-emerald-700',
+            'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE', 'VENCIDO', 'ANULADO', 'RECHAZADO' => 'bg-rose-100 text-rose-700',
+            'POR_PAGAR', 'OBSERVADO' => 'bg-amber-100 text-amber-700',
+            'BORRADOR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'bg-cyan-100 text-cyan-700',
             default => 'bg-slate-100 text-slate-600',
         };
     }
@@ -278,28 +311,19 @@ class Certificado extends Model
             return 'Sin estado';
         }
 
-        return match ($estado) {
-            'EN_REVISION' => 'En revisión',
-            'OBSERVADO' => 'Observado',
-            'APROBADO' => 'Aprobado',
-            'RECHAZADO' => 'Rechazado',
-            'EMITIDO' => 'Emitido',
-            'VENCIDO' => 'Vencido',
-            'ANULADO' => 'Anulado',
-            'ACTIVO' => 'Activo',
-            default => str_replace('_', ' ', ucfirst(strtolower($estado))),
-        };
+        return self::ESTADOS_CERTIFICADO[$estado]
+            ?? ($estado === 'ACTIVO' ? 'Activo' : str_replace('_', ' ', ucfirst(strtolower($estado))));
     }
 
     // Icono unico por estado para que los chips sean mas faciles de escanear.
     public static function iconoEstadoCertificado(?string $estado): string
     {
         return match ($estado) {
-            'ACTIVO', 'APROBADO', 'EMITIDO' => 'fa-solid fa-circle-check',
-            'OBSERVADO' => 'fa-solid fa-triangle-exclamation',
-            'EN_REVISION' => 'fa-regular fa-clock',
+            'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'fa-solid fa-circle-check',
+            'OBSERVADO', 'IMPROCEDENTE' => 'fa-solid fa-triangle-exclamation',
+            'BORRADOR', 'POR_PAGAR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'fa-regular fa-clock',
             'VENCIDO' => 'fa-solid fa-hourglass-end',
-            'ANULADO', 'RECHAZADO' => 'fa-solid fa-circle-xmark',
+            'NO_ENVIADO', 'CANCELADO', 'ANULADO', 'RECHAZADO' => 'fa-solid fa-circle-xmark',
             default => 'fa-regular fa-circle',
         };
     }

@@ -79,7 +79,7 @@ Route::get('/', function () {
             ? 'Vista general de los trámites registrados en el sistema.'
             : 'Estos datos corresponden únicamente a los trámites donde usted participa.',
         'total' => (clone $consultaTramites)->count(),
-        'en_revision' => $estado(['PENDIENTE', 'EN_REVISION', 'DERIVADO', 'BORRADOR']),
+        'en_revision' => $estado(['PENDIENTE', 'EN_REVISION', 'DERIVADO']),
         'observados' => $estado(['OBSERVADO', 'CORRECCION_SOLICITADA']),
         'finalizados' => $estado(['FINALIZADO', 'APROBADO', 'EMITIDO']),
     ];

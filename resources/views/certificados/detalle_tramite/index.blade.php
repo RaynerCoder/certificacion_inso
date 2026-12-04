@@ -201,10 +201,10 @@
 
     // Define la clase visual según el estado del certificado.
     $estadoClaseShow = match ($certificado->estado) {
-        'APROBADO', 'EMITIDO' => 'cert-show-badge-ok',
-        'VENCIDO', 'ANULADO', 'RECHAZADO' => 'cert-show-badge-danger',
-        'OBSERVADO' => 'cert-show-badge-warning',
-        'EN_REVISION' => 'cert-show-badge-info',
+        'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'cert-show-badge-ok',
+        'VENCIDO', 'ANULADO', 'RECHAZADO', 'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE' => 'cert-show-badge-danger',
+        'OBSERVADO', 'POR_PAGAR' => 'cert-show-badge-warning',
+        'BORRADOR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'cert-show-badge-info',
         default => 'cert-show-badge-neutral',
     };
 

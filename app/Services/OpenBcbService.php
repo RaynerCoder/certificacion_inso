@@ -14,6 +14,8 @@ class OpenBcbService
     protected ?string $sharedSecret;
     protected ?string $accessToken;
 
+
+
     public function __construct()
     {
         /*
@@ -30,6 +32,8 @@ class OpenBcbService
             throw new RuntimeException('Falta OPENBCB_BASE_URL en el archivo .env.');
         }
     }
+
+
 
     /**
      * Prueba básica.
@@ -56,9 +60,9 @@ class OpenBcbService
         return $response->json() ?? [];
     }
 
-    /**
-     * Verifica que existan las credenciales necesarias.
-     */
+    
+
+    //Verifica que existan las credenciales necesarias.
     private function validarCredenciales(): void
     {
         $faltantes = [];
@@ -86,16 +90,15 @@ class OpenBcbService
         }
     }
 
-    /**
-     * Genera fecha GMT en formato requerido por OpenBCB.
-     *
-     * Ejemplo:
-     * Tue, 15 Nov 1994 08:12:31 GMT
-     */
+
+
+    //Genera fecha GMT en formato requerido por OpenBCB. Ejemplo: Tue, 15 Nov 1994 08:12:31 GMT
     private function generarFechaGmt(): string
     {
         return gmdate('D, d M Y H:i:s') . ' GMT';
     }
+
+
 
     /**
      * Une la base URL con el endpoint.
@@ -113,6 +116,8 @@ class OpenBcbService
     {
         return $this->baseUrl . '/' . ltrim($endpoint, '/');
     }
+
+
 
     /**
      * Obtiene la ruta que se firmará en métodos GET.
@@ -143,9 +148,10 @@ class OpenBcbService
     private function calcularDigest(string $entrada): string
     {
         $hashBinario = hash('sha512', $entrada, true);
-
         return 'SHA-512=' . base64_encode($hashBinario);
     }
+
+
 
     /**
      * Calcula la firma HMAC-SHA256 usando el sharedSecret.
@@ -166,6 +172,9 @@ class OpenBcbService
         return base64_encode($hmacBinario);
     }
 
+
+
+
     /**
      * Genera las cabeceras firmadas requeridas por OpenBCB:
      *
@@ -174,13 +183,9 @@ class OpenBcbService
      * X-Digest
      * X-Signature
      */
-    private function generarCabecerasFirmadas(
-        string $metodo,
-        string $url,
-        string $bodyJson = ''
-    ): array {
+    private function generarCabecerasFirmadas(string $metodo, string $url, string $bodyJson = ''): array
+    {
         $this->validarCredenciales();
-
         $metodo = strtoupper($metodo);
 
         /*
@@ -238,6 +243,8 @@ class OpenBcbService
         ];
     }
 
+
+
     /**
      * Cliente HTTP base.
      *
@@ -255,21 +262,14 @@ class OpenBcbService
             ->timeout(config('services.openbcb.timeout', 30));
     }
 
-    /**
-     * Ejecuta una petición GET firmada.
-     */
+
+
+    //Ejecuta una petición GET firmada.
     private function getFirmado(string $endpoint): array
     {
         $url = $this->construirUrl($endpoint);
-
-        $headers = $this->generarCabecerasFirmadas(
-            'GET',
-            $url
-        );
-
-        $response = $this->clienteBase()
-            ->withHeaders($headers)
-            ->get($url);
+        $headers = $this->generarCabecerasFirmadas('GET',$url);
+        $response = $this->clienteBase()->withHeaders($headers)->get($url);
 
         if ($response->failed()) {
             Log::warning('OpenBCB respondió con error en GET firmado.', [
@@ -277,44 +277,35 @@ class OpenBcbService
                 'body' => $this->sanitizar($response->json() ?? []),
             ]);
 
-            throw new RuntimeException(
-                'OpenBCB respondió con HTTP ' . $response->status() .
-                ' - ' . $response->body()
-            );
+            throw new RuntimeException('OpenBCB respondió con HTTP ' . $response->status() .' - ' . $response->body());
         }
 
         return $response->json() ?? [];
     }
+
+
 
     /**
      * Ejecuta una petición POST firmada.
      *
      * Se usa withBody() para que el JSON firmado sea exactamente
      * el mismo JSON que se manda a OpenBCB.
-     */
+    */
     private function postFirmado(string $endpoint, array $datos): array
     {
         $url = $this->construirUrl($endpoint);
 
-        $bodyJson = json_encode(
-            $datos,
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-        );
+        // Los arreglos se convierten a JSON; las cadenas se conservan tal como llegan.
+        $bodyJson = is_string($datos)? $datos : json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         if ($bodyJson === false) {
             throw new RuntimeException('No se pudo convertir el body a JSON.');
         }
 
-        $headers = $this->generarCabecerasFirmadas(
-            'POST',
-            $url,
-            $bodyJson
-        );
+        // Firma exactamente el mismo cuerpo que se enviará a OpenBCB.
+        $headers = $this->generarCabecerasFirmadas('POST', $url, $bodyJson);
 
-        $response = $this->clienteBase()
-            ->withHeaders($headers)
-            ->withBody($bodyJson, 'application/json')
-            ->post($url);
+        $response = $this->clienteBase()->withHeaders($headers)->withBody($bodyJson, 'application/json')->post($url);
 
         if ($response->failed()) {
             Log::warning('OpenBCB respondió con error en POST firmado.', [
@@ -322,10 +313,7 @@ class OpenBcbService
                 'body' => $this->sanitizar($response->json() ?? []),
             ]);
 
-            throw new RuntimeException(
-                'OpenBCB respondió con HTTP ' . $response->status() .
-                ' - ' . $response->body()
-            );
+            throw new RuntimeException('OpenBCB respondió con HTTP ' . $response->status() .' - ' . $response->body());
         }
 
         return $response->json() ?? [];

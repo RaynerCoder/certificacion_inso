@@ -59,7 +59,7 @@ class OpenBcbPagoController extends Controller
             'tipoCertificado',
             'beneficiario',
             'tramitador',
-            'pagos.codigosQrOpenBcb.ordenes',
+            'pagos.codigosQrOpenBcb.orden',
         ]);
 
         // Busca el pago QR más reciente relacionado con este trámite.
@@ -316,6 +316,9 @@ class OpenBcbPagoController extends Controller
                     'metadata' => data_get($orden, 'metaData', data_get($respuesta, 'datos.metaData')),
                 ]
             );
+
+            // Solo un pago procesado por OpenBCB puede mover el certificado a PAGADO.
+            $this->confirmarPagoProcesado($pagoOpenBcb, $orden);
         }
 
         return response()->json([
@@ -326,6 +329,44 @@ class OpenBcbPagoController extends Controller
                 'orden' => $pagoOpenBcb->orden,
             ],
         ]);
+    }
+
+    /**
+     * Confirma el pago solo cuando coinciden el estado, importe y moneda del QR.
+     */
+    private function confirmarPagoProcesado(PagoOpenBcb $pagoOpenBcb, array $orden): void
+    {
+        if (mb_strtoupper(trim((string) data_get($orden, 'estado'))) !== 'PROCESADO') {
+            return;
+        }
+
+        $pago = $pagoOpenBcb->pago;
+        $importeProcesado = data_get($orden, 'importe');
+        $monedaProcesada = mb_strtoupper(trim((string) data_get($orden, 'codMoneda')));
+        $monedaEsperada = mb_strtoupper(trim((string) $pagoOpenBcb->cod_moneda));
+
+        if (! $pago
+            || $pago->fecha_validacion
+            || ! is_numeric($importeProcesado)
+            || round((float) $importeProcesado, 2) !== round((float) $pago->monto, 2)
+            || $monedaProcesada === ''
+            || $monedaProcesada !== $monedaEsperada) {
+            return;
+        }
+
+        DB::transaction(function () use ($pago): void {
+            $pagoBloqueado = Pago::query()
+                ->lockForUpdate()
+                ->findOrFail($pago->id);
+
+            if ($pagoBloqueado->fecha_validacion) {
+                return;
+            }
+
+            $pagoBloqueado->update(['fecha_validacion' => now()]);
+            $pagoBloqueado->certificados()->get()
+                ->each(fn (Certificado $certificado) => $certificado->marcarComoPagado());
+        });
     }
 
 

@@ -112,10 +112,10 @@
         // Helper para colorear estados igual en toda la pantalla.
         $claseEstado = function (?string $estado) {
             return match ($estado) {
-                'ACTIVO', 'APROBADO', 'COMPLETADO' => 'persona-o3-status persona-o3-status-ok',
-                'EN_REVISION', 'PENDIENTE', 'BORRADOR' => 'persona-o3-status persona-o3-status-info',
-                'OBSERVADO' => 'persona-o3-status persona-o3-status-warn',
-                'INACTIVO', 'RECHAZADO', 'ANULADO', 'VENCIDO' => 'persona-o3-status persona-o3-status-danger',
+                'ACTIVO', 'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO', 'COMPLETADO' => 'persona-o3-status persona-o3-status-ok',
+                'EN_REVISION', 'PENDIENTE', 'BORRADOR', 'ENVIADO', 'RECEPCIONADO' => 'persona-o3-status persona-o3-status-info',
+                'OBSERVADO', 'POR_PAGAR' => 'persona-o3-status persona-o3-status-warn',
+                'INACTIVO', 'RECHAZADO', 'ANULADO', 'VENCIDO', 'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE' => 'persona-o3-status persona-o3-status-danger',
                 default => 'persona-o3-status persona-o3-status-neutral',
             };
         };

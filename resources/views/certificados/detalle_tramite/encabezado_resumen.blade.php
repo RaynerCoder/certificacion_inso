@@ -32,6 +32,16 @@
     </div>
 </header>
 
+@php
+    $claseEstadoCertificado = match ($certificado->estado) {
+        'OBSERVADO', 'IMPROCEDENTE' => 'tramite-pill-danger',
+        'EN_REVISION', 'ENVIADO', 'RECEPCIONADO', 'BORRADOR' => 'tramite-pill-info',
+        'POR_PAGAR' => 'tramite-pill-warn',
+        'ANULADO', 'CANCELADO', 'NO_ENVIADO', 'RECHAZADO', 'VENCIDO' => 'tramite-pill-danger',
+        default => 'tramite-pill-ok',
+    };
+@endphp
+
 {{-- Resumen superior: replica la franja principal del boceto. --}}
 <section class="tramite-summary-bar" aria-label="Resumen del trámite">
     <article class="tramite-summary-item">
@@ -72,7 +82,7 @@
         <div>
             <span class="tramite-summary-label">Estado actual</span>
             <span
-                class="tramite-pill tramite-status-chip {{ $certificado->estado === 'OBSERVADO' ? 'tramite-pill-danger' : ($certificado->estado === 'EN_REVISION' ? 'tramite-pill-warn' : 'tramite-pill-ok') }}">
+                class="tramite-pill tramite-status-chip {{ $claseEstadoCertificado }}">
                 {{ $estadoTextoShow }}
             </span>
         </div>

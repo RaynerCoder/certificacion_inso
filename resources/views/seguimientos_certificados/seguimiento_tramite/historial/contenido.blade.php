@@ -168,10 +168,10 @@
     // Estado principal del tramite en formato chip, separado del estado de cada movimiento.
     $estadoCertificadoTimeline = function (?string $estado) {
         $clase = match ($estado) {
-            'APROBADO', 'EMITIDO', 'ACTIVO' => 'is-success',
-            'OBSERVADO' => 'is-warning',
-            'EN_REVISION' => 'is-info',
-            'VENCIDO', 'ANULADO', 'RECHAZADO' => 'is-danger',
+            'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO', 'ACTIVO' => 'is-success',
+            'OBSERVADO', 'POR_PAGAR' => 'is-warning',
+            'BORRADOR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'is-info',
+            'VENCIDO', 'ANULADO', 'RECHAZADO', 'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE' => 'is-danger',
             default => 'is-neutral',
         };
 

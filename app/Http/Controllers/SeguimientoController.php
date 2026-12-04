@@ -228,7 +228,7 @@ class SeguimientoController extends Controller
             DB::beginTransaction();
 
             // 4. Definir el estado inicial y, cuando corresponda, el funcionario receptor.
-            $estadoInicial = $tramiteRequierePago ? 'PENDIENTE_PAGO' : 'EN_REVISION';
+            $estadoInicial = $tramiteRequierePago ? 'POR_PAGAR' : 'EN_REVISION';
             [$areaDestino, $usuarioDestino] = $this->obtenerDestinoInicialDelTramite(
                 $tipoCertificado,
                 $tramiteRequierePago
@@ -425,7 +425,7 @@ class SeguimientoController extends Controller
             // Todavía no se asigna a un funcionario.
             'id_usuario_siguiente' => null,
 
-            // Espera la confirmación del pago.
+            // Este es el estado del movimiento; el certificado usa POR_PAGAR mientras espera el pago.
             'estado' => 'PENDIENTE_PAGO',
         ]);
     }

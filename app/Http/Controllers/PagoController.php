@@ -111,6 +111,7 @@ class PagoController extends Controller
                 'id_usuario_modificacion' => auth()->id(),
             ]);
             $this->registrarPagoComoEvidencia($certificado, $pago);
+            $certificado->marcarComoPagado();
 
             DB::commit();
 

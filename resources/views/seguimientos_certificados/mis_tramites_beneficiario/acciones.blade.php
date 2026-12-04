@@ -11,7 +11,7 @@
     @endif
 
     {{-- Permite retomar el pago cuando el trámite todavía no fue enviado a revisión. --}}
-    @if ($seguimiento->certificado?->estado === 'PENDIENTE_PAGO')
+    @if ($seguimiento->certificado?->estado === 'POR_PAGAR')
         <x-wire-button type="button" amber xs
             data-abrir-modal-pago
             data-url="{{ route('pagos_openbcb_mostrar_pago', ['certificado' => $seguimiento->certificado, 'modal' => 1]) }}">

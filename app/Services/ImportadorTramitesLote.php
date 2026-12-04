@@ -84,7 +84,7 @@ class ImportadorTramitesLote
         $tramitesAbiertos = Certificado::query()
             ->whereIn('id_persona_beneficiario', $idsPersonas)
             ->whereIn('id_tipo_certificado', $idsTipos)
-            ->whereIn('estado', ['EN_REVISION', 'OBSERVADO', 'PENDIENTE_PAGO', 'PAGO_CONFIRMADO'])
+            ->whereIn('estado', ['EN_REVISION', 'OBSERVADO', 'POR_PAGAR', 'PAGADO'])
             ->get(['id_persona_beneficiario', 'id_tipo_certificado'])
             ->mapWithKeys(fn (Certificado $certificado) => [
                 $this->claveTramite((int) $certificado->id_persona_beneficiario, (int) $certificado->id_tipo_certificado) => true,

@@ -153,7 +153,7 @@
                                         <option value="">
                                             Seleccione un estado
                                         </option>
-                                        @foreach (\App\Models\Certificado::ESTADOS_CERTIFICADO as $valor => $texto)
+                                        @foreach (\App\Models\Certificado::estadosDisponiblesParaEdicion() as $valor => $texto)
                                             <option value="{{ $valor }}" @selected(old('form_estado', $certificado->estado ?? 'EN_REVISION') === $valor)>
                                                 {{ $texto }}
                                             </option>
