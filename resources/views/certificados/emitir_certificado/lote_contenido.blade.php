@@ -67,7 +67,7 @@
                     </label>
 
                     <p class="text-xs text-slate-500">
-                        El correlativo sigue el orden seleccionado y el sistema valida nuevamente el código al emitir.
+                        El correlativo se asigna por ID de trámite ascendente; el sistema valida nuevamente el código al emitir.
                     </p>
 
                     <div class="overflow-x-auto rounded-lg border border-slate-200">
