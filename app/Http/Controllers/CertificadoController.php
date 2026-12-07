@@ -43,6 +43,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use setasign\Fpdi\Fpdi;
 
 class CertificadoController extends Controller
 {
@@ -994,9 +995,10 @@ class CertificadoController extends Controller
             (int) $seguimiento->certificado->id,
         ])->values();
         $archivosGenerados = [];
+        $emisionesGeneradas = [];
 
         try {
-            $cantidadDocumentos = DB::transaction(function () use ($seguimientos, $idsPlantillas, &$archivosGenerados) {
+            $cantidadDocumentos = DB::transaction(function () use ($seguimientos, $idsPlantillas, &$archivosGenerados, &$emisionesGeneradas) {
                 $total = 0;
 
                 foreach ($seguimientos as $seguimientoSeleccionado) {
@@ -1079,6 +1081,7 @@ class CertificadoController extends Controller
                         $rutaDocumento = $this->generarDocumentoEmitido($tramite, $emision, $plantilla);
                         $archivosGenerados[] = $rutaDocumento;
                         $emision->update(['url_documento' => $rutaDocumento]);
+                        $emisionesGeneradas[] = (int) $emision->id;
                         $total++;
                     }
 
@@ -1109,10 +1112,16 @@ class CertificadoController extends Controller
                 ->with('error', 'No se pudo completar la emisión por lote. No se confirmó ningún certificado.');
         }
 
-        return redirect()->route('seguimientos_finalizados')->with(
-            'success',
-            'Se emitieron '.$cantidadDocumentos.' certificado'.($cantidadDocumentos === 1 ? '' : 's').' correctamente.'
-        );
+        // El token conserva en sesión qué documentos recién emitidos forman
+        // este lote, sin exponer sus rutas privadas ni reemplazar los PDF individuales.
+        $tokenImpresion = (string) Str::uuid();
+        session()->put('certificados_lotes_impresion.'.$tokenImpresion, $emisionesGeneradas);
+
+        return redirect()->route('seguimientos_finalizados')->with([
+            'success' => 'Se emitieron '.$cantidadDocumentos.' certificado'.($cantidadDocumentos === 1 ? '' : 's').' correctamente.',
+            'emisiones_lote_token' => $tokenImpresion,
+            'emisiones_lote_cantidad' => $cantidadDocumentos,
+        ]);
     }
 
     /**
@@ -1667,6 +1676,166 @@ class CertificadoController extends Controller
             'Content-Type' => 'application/zip',
             'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
         ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Combina en un PDF temporal los certificados seleccionados en la bandeja.
+     * Se admiten anulados porque su PDF histórico también está disponible para consulta.
+     */
+    public function imprimirEmisionesSeleccionadas(Request $solicitud)
+    {
+        abort_unless($solicitud->user()?->puede('certificados.emitir'), 403);
+
+        // Limita el lote para que una sola solicitud no intente unir demasiados archivos.
+        $ids = collect((array) $solicitud->query('emisiones', []))
+            ->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+            ->filter(fn ($id) => $id !== false && $id > 0)
+            ->unique()
+            ->values();
+        abort_if($ids->isEmpty() || $ids->count() > 200, 422, 'Seleccione entre 1 y 200 certificados para imprimir.');
+
+        // Carga todas las filas seleccionadas y evita generar un PDF parcial si falta alguna.
+        $emisiones = CertificadoEmitido::query()
+            ->with('certificado.tipoCertificado')
+            ->whereIn('id', $ids)
+            ->get();
+        abort_if($emisiones->count() !== $ids->count(), 404, 'Uno o más certificados seleccionados ya no están disponibles.');
+
+        $rutasDocumentos = $emisiones->map(function (CertificadoEmitido $emision) {
+            $certificado = $emision->certificado;
+            abort_unless($certificado && $this->usuarioPuedeDescargarCertificado($certificado), 403);
+
+            $ruta = $this->descargasCertificados->rutaDocumento($emision);
+            abort_unless($ruta, 404, 'No se encontró el PDF de uno de los certificados seleccionados.');
+
+            return $ruta;
+        });
+
+        // Se usa un archivo temporal para no acumular el PDF combinado en memoria.
+        $directorioTemporal = storage_path('app/temp/impresiones-certificados');
+        File::ensureDirectoryExists($directorioTemporal);
+        $rutaPdfTemporal = $directorioTemporal.'/certificados_'.Str::uuid().'.pdf';
+
+        try {
+            $pdfCombinado = new Fpdi();
+
+            foreach ($rutasDocumentos as $ruta) {
+                $cantidadPaginas = $pdfCombinado->setSourceFile($ruta);
+
+                for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
+                    $idPagina = $pdfCombinado->importPage($numeroPagina);
+                    $medidasPagina = $pdfCombinado->getTemplateSize($idPagina);
+
+                    // Conserva tamaño y orientación de cada página del certificado original.
+                    $pdfCombinado->AddPage(
+                        $medidasPagina['orientation'],
+                        [$medidasPagina['width'], $medidasPagina['height']]
+                    );
+                    $pdfCombinado->useTemplate($idPagina);
+                }
+            }
+
+            $pdfCombinado->Output('F', $rutaPdfTemporal);
+        } catch (\Throwable $error) {
+            File::delete($rutaPdfTemporal);
+            report($error);
+            abort(422, 'No se pudo preparar el PDF combinado. Los certificados individuales siguen disponibles.');
+        }
+
+        // Registra cada documento incluido en la impresión masiva.
+        foreach ($emisiones as $emision) {
+            \App\Models\DescargaCertificado::create([
+                'id_certificado' => $emision->id_certificado,
+                'id_certificado_emitido' => $emision->id,
+                'id_usuario' => $solicitud->user()->id,
+                'fecha_descarga' => now(),
+            ]);
+        }
+
+        return response()->file($rutaPdfTemporal, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="certificados_seleccionados_'.now()->format('Ymd_His').'.pdf"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+            'Pragma' => 'no-cache',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Abre un PDF combinado con los documentos que se acaban de emitir por lote.
+     * Cada PDF oficial sigue guardado individualmente en certificados_emitidos.
+     */
+    public function imprimirEmisionesLote(Request $solicitud, string $token)
+    {
+        abort_unless($solicitud->user()?->puede('certificados.emitir'), 403);
+        abort_unless(Str::isUuid($token), 404);
+
+        $idsEmisiones = collect(session()->get('certificados_lotes_impresion.'.$token, []))
+            ->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+            ->filter(fn ($id) => $id !== false && $id > 0)
+            ->unique()
+            ->values();
+
+        abort_if($idsEmisiones->isEmpty(), 404, 'No se encontró el lote de certificados para imprimir.');
+
+        $emisiones = CertificadoEmitido::query()
+            ->with('certificado.tipoCertificado')
+            ->whereIn('id', $idsEmisiones)
+            ->orderBy('id')
+            ->get();
+
+        abort_if($emisiones->count() !== $idsEmisiones->count(), 404, 'Uno o más certificados del lote ya no están disponibles.');
+
+        // Verifica permiso, vigencia y existencia de todos los archivos antes de unirlos.
+        $rutasDocumentos = $emisiones->map(function (CertificadoEmitido $emision) {
+            $certificado = $emision->certificado;
+            abort_unless($certificado && $this->usuarioPuedeDescargarCertificado($certificado), 403);
+            abort_unless($emision->estaVigente(), 404, 'Una emisión del lote fue anulada y ya no se puede imprimir.');
+
+            $ruta = $this->descargasCertificados->rutaDocumento($emision);
+            abort_unless($ruta, 404, 'No se encontró el PDF de uno de los certificados del lote.');
+
+            return $ruta;
+        });
+
+        try {
+            $pdfCombinado = new Fpdi();
+
+            foreach ($rutasDocumentos as $ruta) {
+                $cantidadPaginas = $pdfCombinado->setSourceFile($ruta);
+
+                for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
+                    $idPagina = $pdfCombinado->importPage($numeroPagina);
+                    $medidasPagina = $pdfCombinado->getTemplateSize($idPagina);
+
+                    // Conserva el tamaño y orientación originales de cada certificado.
+                    $pdfCombinado->AddPage(
+                        $medidasPagina['orientation'],
+                        [$medidasPagina['width'], $medidasPagina['height']]
+                    );
+                    $pdfCombinado->useTemplate($idPagina);
+                }
+            }
+
+            $contenido = $pdfCombinado->Output('S');
+        } catch (\Throwable $error) {
+            report($error);
+            abort(422, 'No se pudo combinar el lote. Los certificados individuales siguen disponibles en Certificados emitidos.');
+        }
+
+        foreach ($emisiones as $emision) {
+            \App\Models\DescargaCertificado::create([
+                'id_certificado' => $emision->id_certificado,
+                'id_certificado_emitido' => $emision->id,
+                'id_usuario' => $solicitud->user()->id,
+                'fecha_descarga' => now(),
+            ]);
+        }
+
+        return response($contenido, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="certificados_lote_'.now()->format('Ymd_His').'.pdf"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+        ]);
     }
 
     // Entrega una evidencia del expediente sin publicar la carpeta privada.

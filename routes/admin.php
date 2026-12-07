@@ -304,6 +304,12 @@ Route::post('/certificados/emitidos/anular-lote', [CertificadoController::class,
 Route::get('/certificados/emitidos/descargar-lote', [CertificadoController::class, 'descargarEmisionesLote'])
     ->name('certificados_emitidos_descargar_lote')
     ->middleware('permiso:certificados.emitir');
+Route::get('/certificados/emitidos/imprimir-lote', [CertificadoController::class, 'imprimirEmisionesSeleccionadas'])
+    ->name('certificados_emitidos_imprimir_seleccionados')
+    ->middleware('permiso:certificados.emitir');
+Route::get('/certificados/emitidos/lote/{token}/imprimir', [CertificadoController::class, 'imprimirEmisionesLote'])
+    ->name('certificados_emitidos_imprimir_lote')
+    ->middleware('permiso:certificados.emitir');
 Route::get('/certificados/{certificado}/descargar', [CertificadoController::class, 'descargar'])
     ->name('certificados_descargar');
 Route::get('/certificados/{certificado}/emitidos/{emision}/descargar', [CertificadoController::class, 'descargarEmitido'])

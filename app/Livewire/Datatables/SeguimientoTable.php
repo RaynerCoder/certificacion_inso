@@ -2,18 +2,20 @@
 
 namespace App\Livewire\Datatables;
 
+use App\Models\Area;
 use App\Models\Certificado;
 use App\Models\Persona;
 use App\Models\Seguimiento;
 use App\Models\TipoCertificado;
+use App\Models\User;
 use App\Services\AccesoAreasFuncionarioService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
-use Rappasoft\LaravelLivewireTables\Views\Filters\DateFilter;
-use Rappasoft\LaravelLivewireTables\Views\Filters\SelectFilter;
 
 class SeguimientoTable extends DataTableComponent
 {
@@ -75,15 +77,340 @@ class SeguimientoTable extends DataTableComponent
     // registrados y finalizados: limitados a las áreas asignadas; todos: consulta general.
     public string $bandeja = 'recibidas';
 
+    // Valores que se editan en la franja de filtros de Trámites finalizados.
+    public ?string $tipoFiltroPendiente = null;
+    public ?string $fechaInicioFiltroPendiente = null;
+    public ?string $fechaFinalFiltroPendiente = null;
+
+    // Filtros de la consulta general de seguimiento, separados de la bandeja de finalizados.
+    public ?string $areaFiltroGeneralPendiente = null;
+    public ?string $tipoFiltroGeneralPendiente = null;
+    public ?string $estadoFiltroGeneralPendiente = null;
+    public ?string $responsableFiltroGeneralPendiente = null;
+    public string $fechaTipoFiltroGeneralPendiente = 'inicio';
+    public ?string $fechaDesdeFiltroGeneralPendiente = null;
+    public ?string $fechaHastaFiltroGeneralPendiente = null;
+
+    // Controles de búsqueda de la bandeja de trámites registrados.
+    public ?string $areaFiltroRegistradosPendiente = null;
+    public ?string $tipoFiltroRegistradosPendiente = null;
+    public ?string $estadoFiltroRegistradosPendiente = null;
+    public ?string $fechaDesdeFiltroRegistradosPendiente = null;
+    public ?string $fechaHastaFiltroRegistradosPendiente = null;
+
+    // Controles y resultados confirmados para la bandeja de trámites asignados al usuario.
+    public ?string $tipoFiltroAtenderPendiente = null;
+    public ?string $estadoFiltroAtenderPendiente = null;
+    public ?string $derivadoPorFiltroAtenderPendiente = null;
+    public ?string $fechaDesdeFiltroAtenderPendiente = null;
+    public ?string $fechaHastaFiltroAtenderPendiente = null;
+
+    // La tabla consulta solamente valores que ya fueron validados al presionar Consultar.
+    #[Locked]
+    public array $filtrosAplicados = [];
+
+    #[Locked]
+    public array $filtrosGeneralAplicados = [];
+
+    #[Locked]
+    public array $filtrosRegistradosAplicados = [];
+
+    #[Locked]
+    public array $filtrosAtenderAplicados = [];
+
+    /** Valida y aplica los filtros de la bandeja de trámites para atender. */
+    public function aplicarFiltrosAtender(): void
+    {
+        if ($this->bandeja !== 'recibidas') {
+            return;
+        }
+
+        // Los filtros opcionales sin selección se guardan como null.
+        foreach ([
+            'tipoFiltroAtenderPendiente',
+            'estadoFiltroAtenderPendiente',
+            'derivadoPorFiltroAtenderPendiente',
+            'fechaDesdeFiltroAtenderPendiente',
+            'fechaHastaFiltroAtenderPendiente',
+        ] as $campo) {
+            $this->{$campo} = filled($this->{$campo}) ? trim((string) $this->{$campo}) : null;
+        }
+
+        $valores = $this->validate([
+            'tipoFiltroAtenderPendiente' => ['nullable', 'integer', 'min:1'],
+            'estadoFiltroAtenderPendiente' => ['nullable', Rule::in(array_keys(Certificado::estadosDisponiblesParaEdicion()))],
+            'derivadoPorFiltroAtenderPendiente' => ['nullable', 'integer', 'min:1'],
+            'fechaDesdeFiltroAtenderPendiente' => ['nullable', 'date_format:Y-m-d'],
+            'fechaHastaFiltroAtenderPendiente' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if (
+            filled($valores['fechaDesdeFiltroAtenderPendiente'])
+            && filled($valores['fechaHastaFiltroAtenderPendiente'])
+            && $valores['fechaDesdeFiltroAtenderPendiente'] > $valores['fechaHastaFiltroAtenderPendiente']
+        ) {
+            $this->addError('fechaHastaFiltroAtenderPendiente', 'La fecha Hasta debe ser igual o posterior a Desde.');
+            return;
+        }
+
+        $this->resetValidation();
+        $this->filtrosAtenderAplicados = [
+            'tipo' => $valores['tipoFiltroAtenderPendiente'],
+            'estado' => $valores['estadoFiltroAtenderPendiente'],
+            'derivado_por' => $valores['derivadoPorFiltroAtenderPendiente'],
+            'desde' => $valores['fechaDesdeFiltroAtenderPendiente'],
+            'hasta' => $valores['fechaHastaFiltroAtenderPendiente'],
+        ];
+
+        $this->resetPage();
+    }
+
+    /** Limpia los filtros y deja visible toda la bandeja asignada al usuario actual. */
+    public function limpiarFiltrosAtender(): void
+    {
+        if ($this->bandeja !== 'recibidas') {
+            return;
+        }
+
+        $this->reset([
+            'tipoFiltroAtenderPendiente',
+            'estadoFiltroAtenderPendiente',
+            'derivadoPorFiltroAtenderPendiente',
+            'fechaDesdeFiltroAtenderPendiente',
+            'fechaHastaFiltroAtenderPendiente',
+            'filtrosAtenderAplicados',
+        ]);
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
+    /** Valida y aplica filtros de estado, área, responsable y rango de fechas. */
+    public function aplicarFiltrosSeguimiento(): void
+    {
+        if ($this->bandeja !== 'todos') {
+            return;
+        }
+
+        // Los selectores sin elección llegan como cadena vacía; se normalizan antes de validar.
+        foreach ([
+            'areaFiltroGeneralPendiente',
+            'tipoFiltroGeneralPendiente',
+            'estadoFiltroGeneralPendiente',
+            'responsableFiltroGeneralPendiente',
+            'fechaDesdeFiltroGeneralPendiente',
+            'fechaHastaFiltroGeneralPendiente',
+        ] as $campo) {
+            $this->{$campo} = filled($this->{$campo}) ? trim((string) $this->{$campo}) : null;
+        }
+
+        $valores = $this->validate([
+            'areaFiltroGeneralPendiente' => ['nullable', 'integer', 'min:1'],
+            'tipoFiltroGeneralPendiente' => ['nullable', 'integer', 'min:1'],
+            'estadoFiltroGeneralPendiente' => ['nullable', Rule::in(array_keys(Certificado::estadosDisponiblesParaEdicion()))],
+            'responsableFiltroGeneralPendiente' => ['nullable', 'integer', 'min:1'],
+            'fechaTipoFiltroGeneralPendiente' => ['required', Rule::in(['inicio', 'asignacion', 'finalizacion'])],
+            'fechaDesdeFiltroGeneralPendiente' => ['nullable', 'date_format:Y-m-d'],
+            'fechaHastaFiltroGeneralPendiente' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if (
+            filled($valores['fechaDesdeFiltroGeneralPendiente'])
+            && filled($valores['fechaHastaFiltroGeneralPendiente'])
+            && $valores['fechaDesdeFiltroGeneralPendiente'] > $valores['fechaHastaFiltroGeneralPendiente']
+        ) {
+            $this->addError('fechaHastaFiltroGeneralPendiente', 'La fecha Hasta debe ser igual o posterior a Desde.');
+            return;
+        }
+
+        $this->resetValidation();
+        $this->filtrosGeneralAplicados = [
+            'area' => $valores['areaFiltroGeneralPendiente'],
+            'tipo' => $valores['tipoFiltroGeneralPendiente'],
+            'estado' => $valores['estadoFiltroGeneralPendiente'],
+            'responsable' => $valores['responsableFiltroGeneralPendiente'],
+            'fecha_tipo' => $valores['fechaTipoFiltroGeneralPendiente'],
+            'desde' => $valores['fechaDesdeFiltroGeneralPendiente'],
+            'hasta' => $valores['fechaHastaFiltroGeneralPendiente'],
+        ];
+
+        $this->resetPage();
+    }
+
+    /** Restablece los controles y vuelve a mostrar todos los trámites de la consulta general. */
+    public function limpiarFiltrosSeguimiento(): void
+    {
+        if ($this->bandeja !== 'todos') {
+            return;
+        }
+
+        $this->reset([
+            'areaFiltroGeneralPendiente',
+            'tipoFiltroGeneralPendiente',
+            'estadoFiltroGeneralPendiente',
+            'responsableFiltroGeneralPendiente',
+            'fechaDesdeFiltroGeneralPendiente',
+            'fechaHastaFiltroGeneralPendiente',
+            'filtrosGeneralAplicados',
+        ]);
+        $this->fechaTipoFiltroGeneralPendiente = 'inicio';
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
+    /** Valida y aplica filtros en la bandeja de trámites registrados. */
+    public function aplicarFiltrosRegistrados(): void
+    {
+        if ($this->bandeja !== 'registrados') {
+            return;
+        }
+
+        // Un área solo es seleccionable cuando el usuario puede consultar varias.
+        $opciones = $this->opcionesFiltrosRegistrados();
+        if (! $opciones['mostrarArea']) {
+            $this->areaFiltroRegistradosPendiente = null;
+        }
+
+        foreach ([
+            'areaFiltroRegistradosPendiente',
+            'tipoFiltroRegistradosPendiente',
+            'estadoFiltroRegistradosPendiente',
+            'fechaDesdeFiltroRegistradosPendiente',
+            'fechaHastaFiltroRegistradosPendiente',
+        ] as $campo) {
+            $this->{$campo} = filled($this->{$campo}) ? trim((string) $this->{$campo}) : null;
+        }
+
+        $valores = $this->validate([
+            'areaFiltroRegistradosPendiente' => ['nullable', 'integer', 'min:1'],
+            'tipoFiltroRegistradosPendiente' => ['nullable', 'integer', 'min:1'],
+            'estadoFiltroRegistradosPendiente' => ['nullable', Rule::in(array_keys(Certificado::estadosDisponiblesParaEdicion()))],
+            'fechaDesdeFiltroRegistradosPendiente' => ['nullable', 'date_format:Y-m-d'],
+            'fechaHastaFiltroRegistradosPendiente' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if (
+            filled($valores['fechaDesdeFiltroRegistradosPendiente'])
+            && filled($valores['fechaHastaFiltroRegistradosPendiente'])
+            && $valores['fechaDesdeFiltroRegistradosPendiente'] > $valores['fechaHastaFiltroRegistradosPendiente']
+        ) {
+            $this->addError('fechaHastaFiltroRegistradosPendiente', 'La fecha Hasta debe ser igual o posterior a Desde.');
+            return;
+        }
+
+        $this->resetValidation();
+        $this->filtrosRegistradosAplicados = [
+            'area' => $valores['areaFiltroRegistradosPendiente'],
+            'tipo' => $valores['tipoFiltroRegistradosPendiente'],
+            'estado' => $valores['estadoFiltroRegistradosPendiente'],
+            'desde' => $valores['fechaDesdeFiltroRegistradosPendiente'],
+            'hasta' => $valores['fechaHastaFiltroRegistradosPendiente'],
+        ];
+
+        $this->resetPage();
+    }
+
+    /** Limpia los filtros sin modificar la limitación de áreas de esta bandeja. */
+    public function limpiarFiltrosRegistrados(): void
+    {
+        if ($this->bandeja !== 'registrados') {
+            return;
+        }
+
+        $this->reset([
+            'areaFiltroRegistradosPendiente',
+            'tipoFiltroRegistradosPendiente',
+            'estadoFiltroRegistradosPendiente',
+            'fechaDesdeFiltroRegistradosPendiente',
+            'fechaHastaFiltroRegistradosPendiente',
+            'filtrosRegistradosAplicados',
+        ]);
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
+    /** Valida y aplica los filtros de la bandeja de trámites finalizados. */
+    public function aplicarFiltrosFinalizados(): void
+    {
+        if ($this->bandeja !== 'finalizados') {
+            return;
+        }
+
+        $this->tipoFiltroPendiente = filled($this->tipoFiltroPendiente) ? trim($this->tipoFiltroPendiente) : null;
+        $this->fechaInicioFiltroPendiente = filled($this->fechaInicioFiltroPendiente) ? trim($this->fechaInicioFiltroPendiente) : null;
+        $this->fechaFinalFiltroPendiente = filled($this->fechaFinalFiltroPendiente) ? trim($this->fechaFinalFiltroPendiente) : null;
+
+        $valores = $this->validate([
+            'tipoFiltroPendiente' => ['nullable', 'integer', 'min:1'],
+            'fechaInicioFiltroPendiente' => ['nullable', 'date_format:Y-m-d'],
+            'fechaFinalFiltroPendiente' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $this->resetValidation();
+        $this->filtrosAplicados = [
+            'tipo' => $valores['tipoFiltroPendiente'],
+            'inicio' => $valores['fechaInicioFiltroPendiente'],
+            'final' => $valores['fechaFinalFiltroPendiente'],
+        ];
+
+        $this->resetPage();
+    }
+
+    /** Limpia los campos visibles y muestra nuevamente todos los trámites finalizados permitidos. */
+    public function limpiarFiltrosFinalizados(): void
+    {
+        if ($this->bandeja !== 'finalizados') {
+            return;
+        }
+
+        $this->reset([
+            'tipoFiltroPendiente',
+            'fechaInicioFiltroPendiente',
+            'fechaFinalFiltroPendiente',
+            'filtrosAplicados',
+        ]);
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
     public function configure(): void
     {
         $this->setPrimaryKey('id');
         $this->setTableName('seguimientos_' . $this->bandeja);
 
         if ($this->bandeja === 'finalizados') {
+            // Presenta los filtros en una franja visible antes de la tabla.
+            $this->setConfigurableArea('before-tools', [
+                'seguimientos_certificados.tramites_finalizados.filtros',
+                $this->opcionesFiltrosFinalizados(),
+            ]);
+
             $this->setAdditionalSelects([
                 'seguimientos.fecha_inicio as fecha_inicio',
                 'seguimientos.created_at as created_at',
+            ]);
+        }
+
+        if ($this->bandeja === 'todos') {
+            // Los controles se muestran junto a la búsqueda, antes de la tabla.
+            $this->setConfigurableArea('before-tools', [
+                'seguimientos_certificados.seguimiento_tramite.filtros',
+                $this->opcionesFiltrosSeguimiento(),
+            ]);
+        }
+
+        if ($this->bandeja === 'recibidas') {
+            // Los filtros se limitan a los tipos y remitentes presentes en la bandeja actual.
+            $this->setConfigurableArea('before-tools', [
+                'seguimientos_certificados.tramites_atender.filtros',
+                $this->opcionesFiltrosAtender(),
+            ]);
+        }
+
+        if ($this->bandeja === 'registrados') {
+            // La lista de áreas respeta los permisos asignados al usuario actual.
+            $this->setConfigurableArea('before-tools', [
+                'seguimientos_certificados.tramites_registrados_funcionario.filtros',
+                $this->opcionesFiltrosRegistrados(),
             ]);
         }
 
@@ -110,14 +437,22 @@ class SeguimientoTable extends DataTableComponent
             return $query->whereRaw('1 = 0');
         }
 
-        // Cada opción del menú usa la misma tabla, pero con un filtro distinto.
-        return match ($this->bandeja) {
+        // Cada bandeja conserva su consulta base y sus reglas de acceso.
+        $query = match ($this->bandeja) {
             'enviadas' => $this->filtrarSolicitudesEnviadas($query),
             'registrados' => $this->filtrarTramitesRegistradosPorArea($query),
             'recibidas' => $this->filtrarSolicitudesRecibidas($query),
             'todos' => $this->filtrarTodosLosTramites($query),
             'finalizados' => $this->filtrarTramitesFinalizados($query),
             default => $query->whereRaw('1 = 0'),
+        };
+
+        return match ($this->bandeja) {
+            'finalizados' => $this->aplicarFiltrosFinalizadosAConsulta($query),
+            'todos' => $this->aplicarFiltrosSeguimientoAConsulta($query),
+            'recibidas' => $this->aplicarFiltrosAtenderAConsulta($query),
+            'registrados' => $this->aplicarFiltrosRegistradosAConsulta($query),
+            default => $query,
         };
     }
 
@@ -164,16 +499,15 @@ class SeguimientoTable extends DataTableComponent
         };
     }
 
-    /**
-     * Los filtros solo se muestran en Trámites finalizados. Para evitar que el
-     * calendario de rango tape la tabla, cada límite se elige con un campo fecha nativo.
-     */
+    /** Los filtros finales se dibujan como campos visibles, no en el menú de filtros de la tabla. */
     public function filters(): array
     {
-        if ($this->bandeja !== 'finalizados') {
-            return [];
-        }
+        return [];
+    }
 
+    /** Las opciones de tipo solo incluyen áreas autorizadas para el usuario. */
+    private function opcionesFiltrosFinalizados(): array
+    {
         $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
         $consultaTipos = TipoCertificado::query()->orderBy('nombre');
 
@@ -181,30 +515,323 @@ class SeguimientoTable extends DataTableComponent
             $consultaTipos->whereIn('id_area', $idsAreas);
         }
 
-        $tipos = $consultaTipos->pluck('nombre', 'id')->all();
-        $fechaInicio = DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)');
-        $fechaCierre = DB::raw('(SELECT MAX(cierre.fecha_final) FROM seguimientos AS cierre'
-            .' WHERE cierre.id_certificado = seguimientos.id_certificado'
-            .' AND cierre.estado = \'FINALIZADO\' AND cierre.deleted_at IS NULL)');
+        return ['tipos' => ['' => 'Todos los tipos'] + $consultaTipos->pluck('nombre', 'id')->all()];
+    }
+
+    /** Prepara las listas para los filtros visibles de la consulta general. */
+    private function opcionesFiltrosSeguimiento(): array
+    {
+        $areas = Area::query()
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id')
+            ->all();
+
+        $tipos = TipoCertificado::query()
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id')
+            ->all();
+
+        $responsables = User::query()
+            ->whereHas('funcionario')
+            ->with('funcionario')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(function (User $usuario) {
+                $funcionario = $usuario->funcionario;
+                $nombre = collect([
+                    $funcionario?->nombres,
+                    $funcionario?->apellido_paterno,
+                    $funcionario?->apellido_materno,
+                ])->filter(fn ($parte) => filled($parte))->implode(' ');
+
+                return [$usuario->id => ($nombre ?: $usuario->name)];
+            })
+            ->all();
 
         return [
-            SelectFilter::make('Tipo de certificado', 'tipo_certificado')
-                ->options(['' => 'Todos los tipos'] + $tipos)
-                ->filter(function (Builder $consulta, string $idTipo) {
-                    if ($idTipo !== '') {
-                        $consulta->whereHas('certificado', fn (Builder $certificado) =>
-                            $certificado->where('id_tipo_certificado', (int) $idTipo));
-                    }
-                }),
-            DateFilter::make('Fecha de inicio', 'fecha_inicio')
-                ->filter(function (Builder $consulta, string $fecha) use ($fechaInicio) {
-                    $consulta->whereDate($fechaInicio, '=', $fecha);
-                }),
-            DateFilter::make('Fecha de finalización', 'fecha_finalizacion')
-                ->filter(function (Builder $consulta, string $fecha) use ($fechaCierre) {
-                    $consulta->whereDate($fechaCierre, '=', $fecha);
-                }),
+            'areas' => ['' => 'Todas las áreas'] + $areas,
+            'tipos' => ['' => 'Todos los tipos'] + $tipos,
+            'estados' => ['' => 'Todos los estados'] + Certificado::estadosDisponiblesParaEdicion(),
+            'responsables' => ['' => 'Todos los responsables'] + $responsables,
+            'fechas' => [
+                'inicio' => 'Inicio del trámite',
+                'asignacion' => 'Asignación actual',
+                'finalizacion' => 'Finalización',
+            ],
         ];
+    }
+
+    /** Prepara tipos, estados y remitentes que aparecen en las asignaciones activas del usuario. */
+    private function opcionesFiltrosAtender(): array
+    {
+        $tipos = TipoCertificado::query()
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id')
+            ->all();
+
+        $idsRemitentes = Seguimiento::query()
+            ->where('id_usuario_siguiente', auth()->id())
+            ->whereNull('fecha_derivacion')
+            ->where('estado', 'ACTIVO')
+            ->whereNotNull('id_usuario_origen')
+            ->distinct()
+            ->pluck('id_usuario_origen');
+
+        $remitentes = User::query()
+            ->whereIn('id', $idsRemitentes)
+            ->with(['funcionario', 'persona.natural', 'persona.empresa'])
+            ->get()
+            ->mapWithKeys(fn (User $usuario) => [$usuario->id => $usuario->nombreCompleto()])
+            ->all();
+
+        return [
+            'tipos' => ['' => 'Todos los tipos'] + $tipos,
+            'estados' => ['' => 'Todos los estados'] + Certificado::estadosDisponiblesParaEdicion(),
+            'remitentes' => ['' => 'Todos'] + $remitentes,
+        ];
+    }
+
+    /** Aplica los filtros sobre los trámites que ya están asignados al usuario autenticado. */
+    private function aplicarFiltrosAtenderAConsulta(Builder $consulta): Builder
+    {
+        $filtros = $this->filtrosAtenderAplicados;
+
+        if (filled($filtros['tipo'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_tipo_certificado', (int) $filtros['tipo']));
+        }
+
+        if (filled($filtros['estado'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('estado', $filtros['estado']));
+        }
+
+        // Fecha y remitente se leen del último movimiento que sigue asignado a este usuario.
+        if (
+            filled($filtros['derivado_por'] ?? null)
+            || filled($filtros['desde'] ?? null)
+            || filled($filtros['hasta'] ?? null)
+        ) {
+            $this->filtrarMovimientoActualAsignado($consulta, $filtros);
+        }
+
+        return $consulta;
+    }
+
+    /** Carga los tipos y las áreas que el usuario puede filtrar en trámites registrados. */
+    private function opcionesFiltrosRegistrados(): array
+    {
+        $idsAreasVisibles = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
+        $consultaAreas = Area::query()->where('estado', 1)->orderBy('nombre');
+
+        if ($idsAreasVisibles !== null) {
+            $consultaAreas->whereIn('id', $idsAreasVisibles);
+        }
+
+        $areas = $consultaAreas->pluck('nombre', 'id')->all();
+        $tipos = TipoCertificado::query()
+            ->orderBy('nombre')
+            ->pluck('nombre', 'id')
+            ->all();
+
+        return [
+            'mostrarArea' => count($areas) > 1,
+            'areas' => ['' => 'Todas las áreas'] + $areas,
+            'tipos' => ['' => 'Todos los tipos'] + $tipos,
+            'estados' => ['' => 'Todos los estados'] + Certificado::estadosDisponiblesParaEdicion(),
+        ];
+    }
+
+    /** Aplica criterios opcionales conservando el límite de área de la consulta base. */
+    private function aplicarFiltrosRegistradosAConsulta(Builder $consulta): Builder
+    {
+        $filtros = $this->filtrosRegistradosAplicados;
+
+        if (filled($filtros['area'] ?? null)) {
+            $consulta->whereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+                $tipo->where('id_area', (int) $filtros['area']));
+        }
+
+        if (filled($filtros['tipo'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_tipo_certificado', (int) $filtros['tipo']));
+        }
+
+        if (filled($filtros['estado'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('estado', $filtros['estado']));
+        }
+
+        // Las fechas comparan el inicio real del trámite y usan created_at como respaldo.
+        $fechaInicio = DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)');
+
+        if (filled($filtros['desde'] ?? null)) {
+            $consulta->whereDate($fechaInicio, '>=', $filtros['desde']);
+        }
+
+        if (filled($filtros['hasta'] ?? null)) {
+            $consulta->whereDate($fechaInicio, '<=', $filtros['hasta']);
+        }
+
+        return $consulta;
+    }
+
+    /** Restringe remitente y fechas al movimiento activo más reciente de la bandeja. */
+    private function filtrarMovimientoActualAsignado(Builder $consulta, array $filtros): void
+    {
+        $idUsuarioActual = (int) auth()->id();
+
+        $consulta->whereHas('certificado.seguimientos', function (Builder $movimiento) use ($filtros, $idUsuarioActual) {
+            $movimiento->whereRaw(
+                'seguimientos.id = ('
+                    . 'SELECT MAX(asignacion_actual.id) FROM seguimientos AS asignacion_actual'
+                    . ' WHERE asignacion_actual.id_certificado = certificados.id'
+                    . ' AND asignacion_actual.id_usuario_siguiente = ?'
+                    . ' AND asignacion_actual.fecha_derivacion IS NULL'
+                    . ' AND asignacion_actual.estado = ?'
+                    . ' AND asignacion_actual.deleted_at IS NULL)',
+                [$idUsuarioActual, 'ACTIVO']
+            );
+
+            if (filled($filtros['derivado_por'] ?? null)) {
+                $movimiento->where('id_usuario_origen', (int) $filtros['derivado_por']);
+            }
+
+            // La fecha corresponde a la asignación, no al inicio global del trámite.
+            $fechaAsignacion = DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)');
+
+            if (filled($filtros['desde'] ?? null)) {
+                $movimiento->whereDate($fechaAsignacion, '>=', $filtros['desde']);
+            }
+
+            if (filled($filtros['hasta'] ?? null)) {
+                $movimiento->whereDate($fechaAsignacion, '<=', $filtros['hasta']);
+            }
+        });
+    }
+
+    /** Aplica los filtros de la franja sin alterar las reglas de acceso de la bandeja. */
+    private function aplicarFiltrosSeguimientoAConsulta(Builder $consulta): Builder
+    {
+        $filtros = $this->filtrosGeneralAplicados;
+
+        if (filled($filtros['area'] ?? null)) {
+            $consulta->whereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+                $tipo->where('id_area', (int) $filtros['area']));
+        }
+
+        if (filled($filtros['tipo'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_tipo_certificado', (int) $filtros['tipo']));
+        }
+
+        if (filled($filtros['estado'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('estado', $filtros['estado']));
+        }
+
+        if (filled($filtros['responsable'] ?? null)) {
+            $this->filtrarPorResponsableActual($consulta, (int) $filtros['responsable']);
+        }
+
+        // Desde y Hasta se aplican al único tipo de fecha elegido en el selector.
+        if (filled($filtros['desde'] ?? null) || filled($filtros['hasta'] ?? null)) {
+            $columnaFecha = match ($filtros['fecha_tipo'] ?? 'inicio') {
+                'asignacion' => DB::raw($this->sqlFechaAsignacionActual()),
+                'finalizacion' => DB::raw($this->sqlFechaFinalizacion()),
+                default => DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)'),
+            };
+
+            if (filled($filtros['desde'] ?? null)) {
+                $consulta->whereDate($columnaFecha, '>=', $filtros['desde']);
+            }
+
+            if (filled($filtros['hasta'] ?? null)) {
+                $consulta->whereDate($columnaFecha, '<=', $filtros['hasta']);
+            }
+        }
+
+        return $consulta;
+    }
+
+    /** Filtra por el usuario que recibe la asignación activa o, si no hay, el último movimiento. */
+    private function filtrarPorResponsableActual(Builder $consulta, int $idUsuario): void
+    {
+        $consulta->whereHas('certificado.seguimientos', function (Builder $movimiento) use ($idUsuario) {
+            $movimiento->whereRaw(
+                'seguimientos.id = COALESCE('
+                    . '(SELECT MAX(asignacion_actual.id) FROM seguimientos AS asignacion_actual'
+                    . ' WHERE asignacion_actual.id_certificado = certificados.id'
+                    . ' AND asignacion_actual.id_usuario_siguiente IS NOT NULL'
+                    . ' AND asignacion_actual.fecha_derivacion IS NULL'
+                    . ' AND asignacion_actual.estado = ?'
+                    . ' AND asignacion_actual.deleted_at IS NULL),'
+                    . '(SELECT MAX(ultimo_movimiento.id) FROM seguimientos AS ultimo_movimiento'
+                    . ' WHERE ultimo_movimiento.id_certificado = certificados.id'
+                    . ' AND ultimo_movimiento.deleted_at IS NULL))',
+                ['ACTIVO']
+            )->where(function (Builder $usuarioActual) use ($idUsuario) {
+                $usuarioActual->where(function (Builder $asignado) use ($idUsuario) {
+                    $asignado->whereNotNull('id_usuario_siguiente')
+                        ->where('id_usuario_siguiente', $idUsuario);
+                })->orWhere(function (Builder $origen) use ($idUsuario) {
+                    $origen->whereNull('id_usuario_siguiente')
+                        ->where('id_usuario_origen', $idUsuario);
+                });
+            });
+        });
+    }
+
+    /** Fecha del movimiento asignado ahora; si no existe, usa la fecha del último movimiento. */
+    private function sqlFechaAsignacionActual(): string
+    {
+        return '(COALESCE('
+            . '(SELECT COALESCE(asignacion_actual.fecha_inicio, asignacion_actual.created_at)'
+            . ' FROM seguimientos AS asignacion_actual'
+            . ' WHERE asignacion_actual.id_certificado = seguimientos.id_certificado'
+            . ' AND asignacion_actual.id_usuario_siguiente IS NOT NULL'
+            . ' AND asignacion_actual.fecha_derivacion IS NULL'
+            . ' AND asignacion_actual.estado = \'ACTIVO\''
+            . ' AND asignacion_actual.deleted_at IS NULL'
+            . ' ORDER BY asignacion_actual.id DESC LIMIT 1),'
+            . '(SELECT COALESCE(ultimo_movimiento.fecha_inicio, ultimo_movimiento.created_at)'
+            . ' FROM seguimientos AS ultimo_movimiento'
+            . ' WHERE ultimo_movimiento.id_certificado = seguimientos.id_certificado'
+            . ' AND ultimo_movimiento.deleted_at IS NULL'
+            . ' ORDER BY ultimo_movimiento.id DESC LIMIT 1))';
+    }
+
+    /** Fecha de cierre del trámite, tomada del movimiento marcado como FINALIZADO. */
+    private function sqlFechaFinalizacion(): string
+    {
+        return '(SELECT MAX(cierre.fecha_final) FROM seguimientos AS cierre'
+            . ' WHERE cierre.id_certificado = seguimientos.id_certificado'
+            . ' AND cierre.estado = \'FINALIZADO\' AND cierre.deleted_at IS NULL)';
+    }
+
+    /** Aplica tipo y fechas sobre los trámites que ya pasaron el filtro de acceso y estado. */
+    private function aplicarFiltrosFinalizadosAConsulta(Builder $consulta): Builder
+    {
+        $filtros = $this->filtrosAplicados;
+
+        if (filled($filtros['tipo'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_tipo_certificado', (int) $filtros['tipo']));
+        }
+
+        if (filled($filtros['inicio'] ?? null)) {
+            $fechaInicio = DB::raw('COALESCE(seguimientos.fecha_inicio, seguimientos.created_at)');
+            $consulta->whereDate($fechaInicio, '=', $filtros['inicio']);
+        }
+
+        if (filled($filtros['final'] ?? null)) {
+            $fechaFinalizacion = DB::raw('(SELECT MAX(cierre.fecha_final) FROM seguimientos AS cierre'
+                .' WHERE cierre.id_certificado = seguimientos.id_certificado'
+                .' AND cierre.estado = \'FINALIZADO\' AND cierre.deleted_at IS NULL)');
+            $consulta->whereDate($fechaFinalizacion, '=', $filtros['final']);
+        }
+
+        return $consulta;
     }
 
     // Mis trámites: muestra lo necesario para que el solicitante revise su solicitud.
@@ -247,7 +874,12 @@ class SeguimientoTable extends DataTableComponent
     private function columnasTramitesFinalizados(): array
     {
         return [
-            Column::make('Id', 'id')->sortable(),
+            Column::make('Id', 'id')->sortable(function (Builder $consulta, string $direccion) {
+                $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+
+                // El orden seleccionado por ID reemplaza la fecha predeterminada.
+                return $consulta->reorder()->orderBy('seguimientos.id', $direccion);
+            }),
             $this->columnaTipoTramite(),
             $this->columnaBeneficiario(),
             $this->columnaTramitadorConRelacion(),
@@ -365,7 +997,16 @@ class SeguimientoTable extends DataTableComponent
         return Column::make('Inicio / finalización', 'fecha_inicio')
             ->label(fn ($fila) => $this->htmlFechasTramite($fila))
             ->html()
-            ->sortable();
+            // Ordena por la fecha de cierre que se muestra en esta bandeja.
+            ->sortable(function (Builder $consulta, string $direccion) {
+                $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+
+                // El orden elegido por fecha reemplaza el orden inicial de la consulta.
+                return $consulta->reorder()
+                    ->orderBy(DB::raw($this->sqlFechaFinalizacion()), $direccion)
+                    ->orderBy('seguimientos.id', $direccion);
+            })
+            ->setSortingPillDirections('Más antiguos', 'Más recientes');
     }
 
     private function columnaUsuarioActualTramite(): Column
@@ -425,7 +1066,19 @@ class SeguimientoTable extends DataTableComponent
                 return $this->chipEstadoTramite($estado);
             })
             ->html()
-            ->sortable();
+            // El estado visible pertenece al certificado, no al movimiento de seguimiento.
+            ->sortable(function (Builder $consulta, string $direccion) {
+                $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+                $estadoCertificado = DB::table('certificados as estado_certificado')
+                    ->select('estado_certificado.estado')
+                    ->whereColumn('estado_certificado.id', 'seguimientos.id_certificado')
+                    ->limit(1);
+
+                // El estado visible reemplaza el orden inicial de la consulta.
+                return $consulta->reorder()
+                    ->orderBy($estadoCertificado, $direccion)
+                    ->orderBy('seguimientos.id', $direccion);
+            });
     }
 
     private function columnaAcciones(): Column
@@ -543,15 +1196,10 @@ class SeguimientoTable extends DataTableComponent
 
         $query = $this->filtrarPorAreasResponsables($query);
 
+        // Predeterminado: fecha de finalización más reciente primero; el ID desempata descendentemente.
         return $query
-            ->orderByDesc(
-                DB::table('seguimientos as finalizados')
-                    ->selectRaw('MAX(finalizados.fecha_final)')
-                    ->whereColumn('finalizados.id_certificado', 'seguimientos.id_certificado')
-                    ->where('finalizados.estado', 'FINALIZADO')
-                    ->whereNull('finalizados.deleted_at')
-            )
-            ->latest('id');
+            ->orderBy(DB::raw($this->sqlFechaFinalizacion()), 'desc')
+            ->orderBy('seguimientos.id', 'desc');
     }
 
     private function filtrarPorAreasResponsables(Builder $query): Builder

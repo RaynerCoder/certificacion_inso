@@ -6,4 +6,5 @@
     <main class="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6">
         @include('certificados.emitir_certificado.lote_contenido', ['modalLote' => false])
     </main>
+    @include('certificados.emitir_certificado.lote_progreso_script')
 </x-admin-layout>

@@ -19,6 +19,8 @@
         "livewire/livewire": "^3.0",
         "nnjeim/world": "^1.1",
         "rappasoft/laravel-livewire-tables": "^3.7",
+        "setasign/fpdf": "^1.8",
+        "setasign/fpdi": "^2.6",
         "socialiteproviders/openidconnect": "^1.0",
         "wireui/wireui": "^2.4"
     },

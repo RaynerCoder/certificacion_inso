@@ -3,7 +3,7 @@
     $modalLote = $modalLote ?? false;
 @endphp
 
-<div class="space-y-5">
+<div class="space-y-5" data-emision-lote-contenedor>
     @if (! $modalLote)
         <header>
             <p class="text-xs font-bold uppercase tracking-[.14em] text-emerald-700">Certificados</p>
@@ -25,7 +25,7 @@
         </div>
     @endif
 
-    <form action="{{ route('certificados_emitir_lote_guardar') }}" method="POST" class="space-y-5">
+    <form action="{{ route('certificados_emitir_lote_guardar') }}" method="POST" class="space-y-5" data-emision-lote-form>
         @csrf
 
         {{-- Se conservan los seguimientos raíz que se marcaron en la tabla finalizados. --}}
@@ -109,11 +109,29 @@
                     Volver
                 </a>
             @endif
-            <button type="submit"
+            <button type="submit" data-emision-lote-submit
                 class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-300">
                 <i class="fa-solid fa-file-circle-check"></i>
                 Emitir certificados seleccionados
             </button>
         </div>
     </form>
+
+    {{-- Cubre el modal o la página mientras el servidor genera y guarda los certificados. --}}
+    <div class="emision-lote-progreso" data-emision-lote-progreso hidden>
+        <section class="emision-lote-progreso__dialog" role="dialog" aria-modal="true" tabindex="-1"
+            aria-labelledby="emision-lote-progreso-titulo" aria-describedby="emision-lote-progreso-descripcion">
+            <span class="emision-lote-progreso__icono" aria-hidden="true">
+                <i class="fa-solid fa-spinner fa-spin"></i>
+            </span>
+            <h2 id="emision-lote-progreso-titulo">Emitiendo certificados</h2>
+            <p id="emision-lote-progreso-descripcion" aria-live="polite">
+                Estamos generando y guardando los PDF. No cierre esta ventana.
+            </p>
+            <div class="emision-lote-progreso__barra" role="progressbar" aria-label="Emisión en curso">
+                <span></span>
+            </div>
+            <span class="sr-only" data-emision-lote-estado>La emisión está en curso.</span>
+        </section>
+    </div>
 </div>

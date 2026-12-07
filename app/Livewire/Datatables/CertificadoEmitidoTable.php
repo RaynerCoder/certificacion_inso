@@ -4,12 +4,14 @@ namespace App\Livewire\Datatables;
 
 use App\Models\Area;
 use App\Models\CertificadoEmitido;
+use App\Models\TipoCertificado;
 use App\Services\AccesoAreasFuncionarioService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
-use Rappasoft\LaravelLivewireTables\Views\Filters\SelectFilter;
 
 /**
  * Bandeja documental: una fila representa un PDF emitido, no el trámite.
@@ -20,12 +22,88 @@ class CertificadoEmitidoTable extends DataTableComponent
 {
     protected $model = CertificadoEmitido::class;
 
+    // Valores que el usuario está eligiendo antes de presionar Consultar.
+    public ?string $areaFiltroPendiente = null;
+    public ?string $tipoFiltroPendiente = null;
+    public ?string $estadoFiltroPendiente = null;
+    public ?string $fechaDesdePendiente = null;
+    public ?string $fechaHastaPendiente = null;
+
+    // El query de la tabla usa solo los filtros validados y aplicados.
+    #[Locked]
+    public array $filtrosAplicados = [];
+
+    /** Aplica los filtros visibles de la franja superior y vuelve a la primera página. */
+    public function aplicarFiltros(): void
+    {
+        // Normaliza las cajas vacías para que la validación las trate como opcionales.
+        $this->areaFiltroPendiente = filled($this->areaFiltroPendiente) ? trim($this->areaFiltroPendiente) : null;
+        $this->tipoFiltroPendiente = filled($this->tipoFiltroPendiente) ? trim($this->tipoFiltroPendiente) : null;
+        $this->estadoFiltroPendiente = filled($this->estadoFiltroPendiente) ? trim($this->estadoFiltroPendiente) : null;
+        $this->fechaDesdePendiente = filled($this->fechaDesdePendiente) ? trim($this->fechaDesdePendiente) : null;
+        $this->fechaHastaPendiente = filled($this->fechaHastaPendiente) ? trim($this->fechaHastaPendiente) : null;
+
+        $valores = $this->validate([
+            'areaFiltroPendiente' => ['nullable', 'integer', 'min:1'],
+            'tipoFiltroPendiente' => ['nullable', 'integer', 'min:1'],
+            'estadoFiltroPendiente' => ['nullable', Rule::in(['EMITIDO', 'VENCIDO', 'ANULADO'])],
+            'fechaDesdePendiente' => ['nullable', 'date_format:Y-m-d'],
+            'fechaHastaPendiente' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if ($valores['fechaDesdePendiente'] && $valores['fechaHastaPendiente']
+            && $valores['fechaDesdePendiente'] > $valores['fechaHastaPendiente']) {
+            $this->addError('fechaHastaPendiente', 'La fecha hasta debe ser igual o posterior a la fecha desde.');
+            return;
+        }
+
+        $this->resetValidation();
+        $this->filtrosAplicados = [
+            'area' => $valores['areaFiltroPendiente'],
+            'tipo' => $valores['tipoFiltroPendiente'],
+            'estado' => $valores['estadoFiltroPendiente'],
+            'desde' => $valores['fechaDesdePendiente'],
+            'hasta' => $valores['fechaHastaPendiente'],
+        ];
+
+        $this->resetPage();
+    }
+
+    /** Limpia los filtros del formulario y de la consulta. */
+    public function limpiarFiltros(): void
+    {
+        $this->reset([
+            'areaFiltroPendiente',
+            'tipoFiltroPendiente',
+            'estadoFiltroPendiente',
+            'fechaDesdePendiente',
+            'fechaHastaPendiente',
+            'filtrosAplicados',
+        ]);
+        $this->resetValidation();
+        $this->resetPage();
+    }
+
     public function bulkActions(): array
     {
         return [
+            'imprimirSeleccionados' => 'Imprimir certificados seleccionados (un PDF)',
             'descargarSeleccionados' => 'Descargar PDF seleccionados (ZIP)',
             'solicitarAnulacionSeleccionados' => 'Anular seleccionados (motivo común)',
         ];
+    }
+
+    /** Abre un único PDF con las emisiones que el usuario marcó en la tabla. */
+    public function imprimirSeleccionados(): void
+    {
+        $ids = $this->idsSeleccionados();
+
+        if ($ids === []) {
+            $this->dispatch('certificados-lote-mensaje', tipo: 'error', mensaje: 'Seleccione al menos un certificado para imprimir.');
+            return;
+        }
+
+        $this->redirect(route('certificados_emitidos_imprimir_seleccionados', ['emisiones' => $ids]), navigate: false);
     }
 
     public function descargarSeleccionados(): void
@@ -65,7 +143,13 @@ class CertificadoEmitidoTable extends DataTableComponent
     {
         $this->setPrimaryKey('id');
         $this->setTableName('certificados_emitidos');
+        // Al abrir la bandeja, muestra primero las emisiones más recientes.
         $this->setDefaultSort('fecha_emision', 'desc');
+        // Mantiene los filtros visibles antes de la tabla, en lugar del menú desplegable.
+        $this->setConfigurableArea('before-tools', [
+            'certificados.emitir_certificado.filtros_emitidos',
+            $this->opcionesFiltrosEmitidos(),
+        ]);
         // Las columnas con label no se agregan automáticamente al SELECT de
         // Livewire Tables. Estos identificadores permiten cargar el trámite
         // relacionado y construir las rutas de cada emisión.
@@ -199,40 +283,60 @@ class CertificadoEmitidoTable extends DataTableComponent
                 $tipo->whereIn('id_area', $idsAreas));
         }
 
+        // El acceso al área sigue siendo obligatorio; los filtros visibles solo estrechan esa consulta.
+        $filtros = $this->filtrosAplicados;
+        if (filled($filtros['area'] ?? null)) {
+            $consulta->whereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+                $tipo->where('id_area', (int) $filtros['area']));
+        }
+        if (filled($filtros['tipo'] ?? null)) {
+            $consulta->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_tipo_certificado', (int) $filtros['tipo']));
+        }
+        if (in_array($filtros['estado'] ?? null, ['EMITIDO', 'VENCIDO', 'ANULADO'], true)) {
+            $consulta->where('certificados_emitidos.estado', $filtros['estado']);
+        }
+        if (filled($filtros['desde'] ?? null)) {
+            $consulta->whereDate('certificados_emitidos.fecha_emision', '>=', $filtros['desde']);
+        }
+        if (filled($filtros['hasta'] ?? null)) {
+            $consulta->whereDate('certificados_emitidos.fecha_emision', '<=', $filtros['hasta']);
+        }
+
         return $consulta;
     }
 
-    public function filters(): array
+    /** El selector horizontal usa opciones limitadas a las áreas del usuario. */
+    private function opcionesFiltrosEmitidos(): array
     {
-        $accesoAreas = app(AccesoAreasFuncionarioService::class);
-        $idsAreas = $accesoAreas->idsAreasVisibles(auth()->user());
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles(auth()->user());
 
         $consultaAreas = Area::query()
             ->where('estado', 1)
             ->orderBy('nombre');
+        $consultaTipos = TipoCertificado::query()->orderBy('nombre');
 
         if ($idsAreas !== null) {
             $consultaAreas->whereIn('id', $idsAreas);
+            $consultaTipos->whereIn('id_area', $idsAreas);
         }
 
         $areas = $consultaAreas->pluck('nombre', 'id')->all();
-        $opcionTodasLasAreas = $idsAreas === null
+        $tipos = $consultaTipos->pluck('nombre', 'id')->all();
+        $etiquetaTodasAreas = $idsAreas === null
             ? 'Todas las áreas'
             : ($areas === [] ? 'Sin áreas asignadas' : 'Todas mis áreas');
 
         return [
-            SelectFilter::make('Área responsable')
-                ->options(['' => $opcionTodasLasAreas] + $areas)
-                ->filter(function (Builder $consulta, string $idArea) {
-                    if ($idArea === '') {
-                        return;
-                    }
-
-                    $consulta->whereHas('certificado.tipoCertificado', function (Builder $tipo) use ($idArea) {
-                        $tipo->where('id_area', $idArea);
-                    });
-                }),
+            'areas' => ['' => $etiquetaTodasAreas] + $areas,
+            'tipos' => ['' => 'Todos los tipos'] + $tipos,
         ];
+    }
+
+    /** Ya no se usan los filtros plegados de la librería; la franja superior los reemplaza. */
+    public function filters(): array
+    {
+        return [];
     }
 
     public function columns(): array
@@ -240,7 +344,14 @@ class CertificadoEmitidoTable extends DataTableComponent
         return [
             Column::make('N.º certificado', 'numero_certificado')
                 ->searchable()
-                ->sortable(),
+                ->sortable(function (Builder $consulta, string $direccion) {
+                    $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+
+                    // Al elegir el número, reemplaza la fecha predeterminada.
+                    return $consulta->reorder()
+                        ->orderBy('certificados_emitidos.numero_certificado', $direccion)
+                        ->orderBy('certificados_emitidos.id', $direccion);
+                }),
 
             Column::make('Tipo de certificado')
                 ->label(function (CertificadoEmitido $fila) {
@@ -277,7 +388,16 @@ class CertificadoEmitidoTable extends DataTableComponent
 
             Column::make('Fecha de emisión', 'fecha_emision')
                 ->format(fn ($fecha) => $fecha ? Carbon::parse($fecha)->format('d/m/Y H:i') : 'Sin fecha')
-                ->sortable(),
+                ->sortable(function (Builder $consulta, string $direccion) {
+                    $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+
+                    // Mantiene las emisiones más recientes primero por defecto.
+                    // El ID desempata cuando varias emisiones comparten fecha y hora.
+                    return $consulta->reorder()
+                        ->orderBy('certificados_emitidos.fecha_emision', $direccion)
+                        ->orderBy('certificados_emitidos.id', $direccion);
+                })
+                ->setSortingPillDirections('Más antiguas', 'Más recientes'),
 
             Column::make('Vigencia')
                 ->label(function (CertificadoEmitido $fila) {
@@ -302,7 +422,16 @@ class CertificadoEmitidoTable extends DataTableComponent
                     return '<span class="inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none '.$clase.'">'.e(ucfirst(mb_strtolower($estado))).'</span>';
                 })
                 ->html()
-                ->sortable(),
+                ->sortable(function (Builder $consulta, string $direccion) {
+                    $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+
+                    // El estado elegido pasa a ser el criterio principal;
+                    // dentro de cada estado se conserva la emisión más reciente primero.
+                    return $consulta->reorder()
+                        ->orderBy('certificados_emitidos.estado', $direccion)
+                        ->orderBy('certificados_emitidos.fecha_emision', 'desc')
+                        ->orderBy('certificados_emitidos.id', 'desc');
+                }),
 
             Column::make('Anulación')
                 ->label(function (CertificadoEmitido $fila) {

@@ -22,7 +22,7 @@
         </div>
     @endif
 
-    @if (session('success'))
+    @if (session('success') && ! session('emisiones_lote_token'))
         <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
             {{ session('success') }}
         </div>
@@ -30,11 +30,6 @@
 
     <section class="solicitudes-panel">
         <div class="solicitudes-panel-body is-final-table">
-            @if (auth()->user()?->puede('certificados.emitir'))
-                <p class="mb-3 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-800">
-                    Use los filtros para encontrar los trámites, selecciónelos en la tabla y elija <strong>Emitir certificados por lote</strong>.
-                </p>
-            @endif
             @livewire('datatables.seguimiento-table', ['bandeja' => $bandeja], key('seguimientos-' . $bandeja))
         </div>
     </section>
@@ -44,6 +39,79 @@
     <style>
         .lote-modal-emision-dialog { width: min(960px, 100%); }
     </style>
+
+    @if (session('emisiones_lote_token'))
+        @php
+            $tokenImpresionLote = (string) session('emisiones_lote_token');
+            $cantidadDocumentosEmitidos = (int) session('emisiones_lote_cantidad', 0);
+        @endphp
+        <div id="modal-emision-lote-completada" class="lote-modal-overlay" role="presentation">
+            <section class="lote-modal-dialog" role="dialog" aria-modal="true"
+                aria-labelledby="modal-emision-lote-completada-titulo" aria-describedby="modal-emision-lote-completada-descripcion">
+                <header class="lote-modal-header">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wide text-emerald-700">Emisión completada</p>
+                        <h2 id="modal-emision-lote-completada-titulo" class="mt-1 text-lg font-black text-slate-900 sm:text-xl">
+                            Certificados emitidos correctamente
+                        </h2>
+                    </div>
+                    <button type="button" data-cerrar-modal-emision-completada
+                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                        aria-label="Cerrar ventana">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </header>
+
+                <div class="lote-modal-content space-y-3 text-sm text-slate-700">
+                    <p id="modal-emision-lote-completada-descripcion">
+                        Se emitieron <strong>{{ $cantidadDocumentosEmitidos }} certificado{{ $cantidadDocumentosEmitidos === 1 ? '' : 's' }}</strong>.
+                        Cada PDF quedó guardado individualmente en Certificados emitidos.
+                    </p>
+                    <p>La impresión abrirá un solo PDF con todos los certificados, uno por página.</p>
+                </div>
+
+                <footer class="lote-modal-footer">
+                    <button type="button" data-cerrar-modal-emision-completada
+                        class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                        Cerrar
+                    </button>
+                    <a href="{{ route('certificados_emitidos_index') }}"
+                        class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                        Ver certificados emitidos
+                    </a>
+                    <a href="{{ route('certificados_emitidos_imprimir_lote', ['token' => $tokenImpresionLote]) }}"
+                        target="_blank" rel="noopener"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-600">
+                        <i class="fa-solid fa-print"></i>
+                        Imprimir todos
+                    </a>
+                </footer>
+            </section>
+        </div>
+        <script>
+            (() => {
+                const modal = document.getElementById('modal-emision-lote-completada');
+                if (!modal) return;
+
+                document.body.style.overflow = 'hidden';
+
+                const cerrarModal = () => {
+                    modal.hidden = true;
+                    document.body.style.overflow = '';
+                };
+
+                modal.addEventListener('click', (evento) => {
+                    if (evento.target === modal || evento.target.closest('[data-cerrar-modal-emision-completada]')) {
+                        cerrarModal();
+                    }
+                });
+
+                document.addEventListener('keydown', (evento) => {
+                    if (evento.key === 'Escape' && !modal.hidden) cerrarModal();
+                });
+            })();
+        </script>
+    @endif
 
     <div id="modal-emision-lote" class="lote-modal-overlay" hidden>
         <section class="lote-modal-dialog lote-modal-emision-dialog" role="dialog" aria-modal="true"
@@ -160,4 +228,5 @@
             })();
         </script>
     @endonce
+    @include('certificados.emitir_certificado.lote_progreso_script')
 </x-admin-layout>
