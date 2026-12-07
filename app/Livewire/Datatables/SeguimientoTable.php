@@ -381,6 +381,9 @@ class SeguimientoTable extends DataTableComponent
         $this->setTableName('seguimientos_' . $this->bandeja);
 
         if ($this->bandeja === 'finalizados') {
+            // Permite mostrar 20 filas para seleccionar el máximo admitido por emisión en lote.
+            $this->setPerPageAccepted([10, 20, 25, 50]);
+
             // Presenta los filtros en una franja visible antes de la tabla.
             $this->setConfigurableArea('before-tools', [
                 'seguimientos_certificados.tramites_finalizados.filtros',
