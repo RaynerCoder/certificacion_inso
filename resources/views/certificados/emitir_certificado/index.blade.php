@@ -97,8 +97,10 @@
 
         /* Compacta verticalmente las filas sin reducir su espacio horizontal. */
         .certificados-emitidos-table tbody td {
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
+            font-size: 12px !important;
+            line-height: 1.25 !important;
+            padding-top: 4px !important;
+            padding-bottom: 4px !important;
         }
     </style>
 

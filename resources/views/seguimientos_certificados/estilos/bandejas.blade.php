@@ -175,6 +175,8 @@
         /* Compacta los datos de todas las columnas solo en Trámites finalizados. */
         .solicitudes-panel-body.is-final-table table td {
             font-size: 12px;
+            padding-top: 4px !important;
+            padding-bottom: 4px !important;
         }
 
         .solicitudes-panel-body.is-sent-table table th:nth-child(2),
