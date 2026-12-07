@@ -35,8 +35,6 @@
             height: 100%;
             object-fit: {{ $documento['ajuste_fondo'] ?? 'fill' }};
             width: 100%;
-            transform: scale({{ 1 + (max(0, min(3, (int) ($documento['sangrado_fondo'] ?? 2))) / 100) }});
-            transform-origin: center center;
         }
 
         .documento-renderizado {

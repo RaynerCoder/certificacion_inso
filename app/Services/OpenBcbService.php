@@ -18,10 +18,9 @@ class OpenBcbService
 
     public function __construct()
     {
-        /*
-         * Leemos la configuración desde config/services.php.
-         * Ese archivo toma los valores del .env.
-         */
+        
+        // Leemos la configuración desde config/services.php.
+        // Ese archivo toma los valores del .env.
         $this->baseUrl = rtrim((string) config('services.openbcb.base_url'), '/');
         $this->entityId = config('services.openbcb.entity_id');
         $this->keyId = config('services.openbcb.key_id');
@@ -35,15 +34,10 @@ class OpenBcbService
 
 
 
-    /**
-     * Prueba básica.
-     *
-     * Solo consulta:
-     * https://openbcb.pruebas.bcb.gob.bo/api
-     *
-     * Esta prueba no usa firma.
-     * Sirve únicamente para confirmar que Laravel llega al servicio.
-     */
+
+    //Prueba básica.
+    //https://openbcb.pruebas.bcb.gob.bo/api
+    //Esta prueba no usa firma. Sirve únicamente para confirmar que Laravel llega al servicio.
     public function probarServicioBase(): array
     {
         $response = Http::acceptJson()
@@ -61,6 +55,33 @@ class OpenBcbService
     }
 
     
+
+    // Prueba el status de OpenBCB con los dos métodos firmados que pide la guía.
+    public function probarEstadoFirmado(): array
+    {
+        // El endpoint vacío forma la URL raíz terminada en /api/.
+        $respuestaGet = $this->getFirmado('');
+
+        // Envía POST a la misma URL con el cuerpo vacío.
+        $respuestaPost = $this->postFirmado('', '');
+
+        // Ambos métodos deben responder finalizado=true.
+        foreach (['GET' => $respuestaGet, 'POST' => $respuestaPost] as $metodo => $respuesta) {
+            if (! data_get($respuesta, 'finalizado', false)) {
+                throw new RuntimeException(
+                    "OpenBCB no confirmó correctamente la prueba {$metodo} de status."
+                );
+            }
+        }
+
+        // Devuelve las dos respuestas para que el comando pueda mostrarlas.
+        return [
+            'GET' => $respuestaGet,
+            'POST' => $respuestaPost,
+        ];
+    }
+
+
 
     //Verifica que existan las credenciales necesarias.
     private function validarCredenciales(): void
@@ -291,7 +312,7 @@ class OpenBcbService
      * Se usa withBody() para que el JSON firmado sea exactamente
      * el mismo JSON que se manda a OpenBCB.
     */
-    private function postFirmado(string $endpoint, array $datos): array
+    private function postFirmado(string $endpoint, array|string $datos): array
     {
         $url = $this->construirUrl($endpoint);
 

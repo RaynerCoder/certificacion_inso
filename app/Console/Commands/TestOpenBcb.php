@@ -43,13 +43,23 @@ class TestOpenBcb extends Command
              */
             $this->info('Probando conexión base con OpenBCB pruebas...');
 
-            $base = $openBcbService->probarServicioBase();
+
+
+            //$base = $openBcbService->probarServicioBase();
+            // Ejecuta el GET y el POST firmados al status de OpenBCB.
+            $this->info('Probando status con GET y POST firmados...');
+            $estado = $openBcbService->probarEstadoFirmado();
 
             $this->newLine();
-            $this->info('Conexión base correcta.');
-            $this->line('Respuesta base:');
-            $this->line(json_encode($base, $jsonOptions));
+            $this->info('Las pruebas firmadas de GET y POST respondieron correctamente.');
+            $this->line(json_encode($estado, $jsonOptions));
 
+
+
+            //$this->newLine();
+            //$this->info('Conexión base correcta.');
+            //$this->line('Respuesta base:');
+            //$this->line(json_encode($base, $jsonOptions));
             /*
              * PRUEBA 2:
              * Solo se ejecuta si usas:
