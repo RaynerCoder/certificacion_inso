@@ -61,15 +61,109 @@
             if (window.emisionLoteProgresoInicializado) return;
             window.emisionLoteProgresoInicializado = true;
 
-            document.addEventListener('submit', (evento) => {
+            function esperarCondicion(condicion, tiempoMaximo = 90000) {
+                return new Promise((resolver, rechazar) => {
+                    const inicio = Date.now();
+                    const revisar = () => {
+                        try {
+                            if (condicion()) {
+                                resolver();
+                                return;
+                            }
+                        } catch {
+                            // El iframe puede estar cargando una página nueva; se vuelve a revisar.
+                        }
+
+                        if (Date.now() - inicio >= tiempoMaximo) {
+                            rechazar(new Error('La vista previa de un certificado no terminó de cargar.'));
+                            return;
+                        }
+
+                        window.setTimeout(revisar, 100);
+                    };
+
+                    revisar();
+                });
+            }
+
+            async function subirRenderizadoDocumento(documento, token, formulario, indice) {
+                const iframe = document.createElement('iframe');
+                iframe.title = 'Preparación de certificado';
+                iframe.setAttribute('aria-hidden', 'true');
+                iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:1280px;height:1000px;border:0;visibility:hidden;pointer-events:none;';
+
+                try {
+                    const carga = new Promise((resolver, rechazar) => {
+                        iframe.addEventListener('load', resolver, { once: true });
+                        iframe.addEventListener('error', () => rechazar(new Error('No se pudo abrir la plantilla de un certificado.')), { once: true });
+                    });
+                    document.body.appendChild(iframe);
+                    iframe.src = documento.url_render;
+                    await carga;
+
+                    await esperarCondicion(() => {
+                        const ventana = iframe.contentWindow;
+                        return typeof ventana?.prepararVistaQrEmision === 'function'
+                            && typeof ventana?.actualizarDatosCertificadoEmision === 'function'
+                            && iframe.contentDocument?.querySelector('[data-documento-renderizado]');
+                    });
+
+                    const ventana = iframe.contentWindow;
+                    await ventana.prepararVistaQrEmision();
+                    await ventana.actualizarDatosCertificadoEmision({
+                        'emision.numero_certificado': documento.numero_certificado,
+                        emision_numero_certificado: documento.numero_certificado,
+                        'certificado.codigo': documento.numero_certificado,
+                        certificado_codigo: documento.numero_certificado,
+                    });
+
+                    const formularioEmision = iframe.contentDocument.querySelector('form[data-preparar-numero-url]');
+                    const imagen = formularioEmision?.querySelector('[data-documento-renderizado]')?.value;
+                    const codigoQr = formularioEmision?.querySelector('[data-codigo-verificacion]')?.value || '';
+                    if (!imagen || imagen.length > 7_500_000) {
+                        throw new Error('El render de un certificado es demasiado grande. Reduce el tamaño de las imágenes de la plantilla e inténtalo nuevamente.');
+                    }
+                    if (documento.requiere_qr && !codigoQr) {
+                        throw new Error('No se pudo preparar el código QR de un certificado del lote.');
+                    }
+
+                    const datos = new FormData();
+                    datos.append('indice', String(indice));
+                    datos.append('form_documento_renderizado', imagen);
+                    if (codigoQr) datos.append('form_codigo_verificacion', codigoQr);
+
+                    const csrf = formulario.querySelector('input[name="_token"]')?.value || '';
+                    const urlGuardar = formulario.dataset.guardarRenderizadoUrlTemplate
+                        .replace('TOKEN_RENDER', encodeURIComponent(token));
+                    const respuesta = await fetch(urlGuardar, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrf,
+                        },
+                        body: datos,
+                    });
+                    const contenido = await respuesta.json().catch(() => ({}));
+                    if (!respuesta.ok || !contenido.guardado) {
+                        throw new Error(contenido.message || 'No se pudo guardar el render de un certificado del lote.');
+                    }
+                } finally {
+                    iframe.remove();
+                }
+            }
+
+            document.addEventListener('submit', async (evento) => {
                 const formulario = evento.target.closest('form[data-emision-lote-form]');
                 if (!formulario) return;
 
+                evento.preventDefault();
+
                 // Evita que un doble clic envíe dos veces la misma emisión.
                 if (formulario.dataset.emisionEnCurso === '1') {
-                    evento.preventDefault();
                     return;
                 }
+
+                if (!formulario.reportValidity()) return;
 
                 formulario.dataset.emisionEnCurso = '1';
                 formulario.setAttribute('aria-busy', 'true');
@@ -93,6 +187,63 @@
                 }
 
                 document.body.style.overflow = 'hidden';
+
+                const csrf = formulario.querySelector('input[name="_token"]')?.value || '';
+                const campoToken = formulario.querySelector('[data-render-lote-token]');
+                const textoProgreso = progreso?.querySelector('#emision-lote-progreso-descripcion');
+                let tokenRenderizado = '';
+
+                try {
+                    const respuestaPlan = await fetch(formulario.dataset.prepararRenderizadosUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrf,
+                        },
+                        body: new FormData(formulario),
+                    });
+                    const plan = await respuestaPlan.json().catch(() => ({}));
+                    if (!respuestaPlan.ok || !plan.token || !Array.isArray(plan.documentos)) {
+                        throw new Error(plan.message || 'No se pudo preparar el render de los certificados seleccionados.');
+                    }
+
+                    tokenRenderizado = plan.token;
+                    if (campoToken) campoToken.value = tokenRenderizado;
+
+                    for (const [indice, documento] of plan.documentos.entries()) {
+                        if (textoProgreso) {
+                            textoProgreso.textContent = `Preparando certificado ${indice + 1} de ${plan.documentos.length}…`;
+                        }
+
+                        await subirRenderizadoDocumento(documento, tokenRenderizado, formulario, indice);
+                    }
+
+                    if (textoProgreso) textoProgreso.textContent = 'Guardando las emisiones y generando los PDF…';
+                    HTMLFormElement.prototype.submit.call(formulario);
+                } catch (error) {
+                    if (tokenRenderizado) {
+                        const urlDescartar = formulario.dataset.descartarRenderizadosUrlTemplate
+                            .replace('TOKEN_RENDER', encodeURIComponent(tokenRenderizado));
+                        await fetch(urlDescartar, {
+                            method: 'DELETE',
+                            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                        }).catch(() => {});
+                    }
+
+                    if (campoToken) campoToken.value = '';
+                    delete formulario.dataset.emisionEnCurso;
+                    formulario.removeAttribute('aria-busy');
+                    formulario.querySelectorAll('button').forEach((boton) => {
+                        boton.disabled = false;
+                        boton.classList.remove('cursor-not-allowed', 'opacity-70');
+                    });
+                    if (botonEnviar) {
+                        botonEnviar.innerHTML = '<i class="fa-solid fa-file-circle-check"></i> Emitir certificados seleccionados';
+                    }
+                    if (progreso) progreso.hidden = true;
+                    document.body.style.overflow = '';
+                    window.alert(error?.message || 'No se pudo preparar la emisión por lote. Intenta nuevamente.');
+                }
             });
         })();
     </script>

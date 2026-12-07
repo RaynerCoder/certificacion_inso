@@ -274,6 +274,15 @@ Route::get('/certificados-emitidos', [CertificadoController::class, 'emitidos'])
 Route::get('/certificados/emitir-lote/preparar', [CertificadoController::class, 'prepararEmisionLote'])
     ->name('certificados_emitir_lote_preparar')
     ->middleware('permiso:certificados.emitir');
+Route::post('/certificados/emitir-lote/preparar-renderizados', [CertificadoController::class, 'prepararRenderizadosEmisionLote'])
+    ->name('certificados_emitir_lote_render_preparar')
+    ->middleware('permiso:certificados.emitir');
+Route::post('/certificados/emitir-lote/renderizados/{token}', [CertificadoController::class, 'guardarRenderizadoEmisionLote'])
+    ->name('certificados_emitir_lote_render_guardar')
+    ->middleware('permiso:certificados.emitir');
+Route::delete('/certificados/emitir-lote/renderizados/{token}', [CertificadoController::class, 'descartarRenderizadosEmisionLote'])
+    ->name('certificados_emitir_lote_render_descartar')
+    ->middleware('permiso:certificados.emitir');
 Route::post('/certificados/emitir-lote', [CertificadoController::class, 'guardarEmisionLote'])
     ->name('certificados_emitir_lote_guardar')
     ->middleware('permiso:certificados.emitir');

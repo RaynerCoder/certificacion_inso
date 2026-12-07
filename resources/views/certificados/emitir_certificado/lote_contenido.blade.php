@@ -25,8 +25,12 @@
         </div>
     @endif
 
-    <form action="{{ route('certificados_emitir_lote_guardar') }}" method="POST" class="space-y-5" data-emision-lote-form>
+    <form action="{{ route('certificados_emitir_lote_guardar') }}" method="POST" class="space-y-5" data-emision-lote-form
+        data-preparar-renderizados-url="{{ route('certificados_emitir_lote_render_preparar') }}"
+        data-guardar-renderizado-url-template="{{ route('certificados_emitir_lote_render_guardar', ['token' => 'TOKEN_RENDER']) }}"
+        data-descartar-renderizados-url-template="{{ route('certificados_emitir_lote_render_descartar', ['token' => 'TOKEN_RENDER']) }}">
         @csrf
+        <input type="hidden" name="render_lote_token" value="" data-render-lote-token>
 
         {{-- Se conservan los seguimientos raíz que se marcaron en la tabla finalizados. --}}
         @foreach ($grupos as $grupo)
@@ -117,7 +121,7 @@
         </div>
     </form>
 
-    {{-- Cubre el modal o la página mientras el servidor genera y guarda los certificados. --}}
+    {{-- Mantiene visible el avance mientras el navegador prepara los renders y el servidor guarda el lote. --}}
     <div class="emision-lote-progreso" data-emision-lote-progreso hidden>
         <section class="emision-lote-progreso__dialog" role="dialog" aria-modal="true" tabindex="-1"
             aria-labelledby="emision-lote-progreso-titulo" aria-describedby="emision-lote-progreso-descripcion">
@@ -126,7 +130,7 @@
             </span>
             <h2 id="emision-lote-progreso-titulo">Emitiendo certificados</h2>
             <p id="emision-lote-progreso-descripcion" aria-live="polite">
-                Estamos generando y guardando los PDF. No cierre esta ventana.
+                Estamos preparando el diseño y generando los PDF. No cierre esta ventana.
             </p>
             <div class="emision-lote-progreso__barra" role="progressbar" aria-label="Emisión en curso">
                 <span></span>

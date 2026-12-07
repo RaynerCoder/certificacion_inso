@@ -950,12 +950,12 @@ class CertificadoController extends Controller
     }
 
     /**
-     * Emite, en una sola transacción, todos los PDF que corresponden a los trámites
-     * seleccionados. La plantilla se dibuja con los elementos guardados en el sistema.
+     * Prepara números y páginas individuales para que el lote use el mismo render
+     * Fabric del navegador que se utiliza al emitir un certificado por separado.
      */
-    public function guardarEmisionLote(Request $request)
+    public function prepararRenderizadosEmisionLote(Request $request)
     {
-        abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
+        abort_unless($request->user()?->puede('certificados.emitir'), 403);
 
         $datos = $request->validate([
             'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
@@ -967,7 +967,263 @@ class CertificadoController extends Controller
         [$seguimientos, $errores] = $this->tramitesSeleccionadosParaEmisionLote($datos['seguimientos']);
         $idsPlantillas = collect($datos['plantillas'])
             ->mapWithKeys(fn ($id, $idTipo) => [(int) $idTipo => (int) $id])
+            ->sortKeys()
             ->all();
+
+        if ($errores !== []) {
+            return response()->json([
+                'message' => 'No se pudo preparar la emisión. '.implode(' ', array_unique($errores)),
+            ], 422);
+        }
+
+        $seguimientos = $seguimientos->sortBy(fn (Seguimiento $seguimiento) => [
+            (int) $seguimiento->certificado->id_tipo_certificado,
+            (int) $seguimiento->certificado->id,
+        ])->values();
+
+        $correlativosPorTipo = [];
+        $numerosReservados = [];
+        $documentos = [];
+
+        foreach ($seguimientos as $seguimiento) {
+            $tramite = $seguimiento->certificado;
+            $plantilla = $this->plantillaParaEmision(
+                $tramite,
+                $idsPlantillas[$tramite->id_tipo_certificado] ?? null
+            );
+
+            if (! $plantilla) {
+                $errores[] = 'Seleccione una plantilla activa para «'.$tramite->tipoCertificado?->nombre.'».';
+                continue;
+            }
+
+            if ($this->usaQrVerificacion($tramite, $plantilla)
+                && ! Schema::hasColumn('certificados_emitidos', 'codigo_verificacion')) {
+                $errores[] = 'Falta configurar el campo de verificación QR para «'.$tramite->tipoCertificado?->nombre.'».';
+                continue;
+            }
+
+            $vigencia = $this->datosVigenciaParaEmision($tramite);
+            if (! $vigencia['disponible']) {
+                $errores[] = $vigencia['mensaje'];
+                continue;
+            }
+
+            $registros = $tramite->tipoCertificado?->modo_emision === 'POR_LOTE'
+                ? $this->registrosPendientesEmisionLote($tramite)
+                : collect([null]);
+
+            if ($registros->isEmpty()) {
+                $errores[] = 'El trámite #'.$tramite->id.' ya no tiene certificados pendientes de emisión.';
+                continue;
+            }
+
+            $tipo = $tramite->tipoCertificado;
+            $idTipo = (int) $tipo->id;
+            $correlativo = $correlativosPorTipo[$idTipo]
+                ?? max(1, (int) ($tipo->siguiente_correlativo ?? 1));
+
+            foreach ($registros as $registro) {
+                do {
+                    $numero = $tipo->formarNumeroCertificado($vigencia['fecha_inicio'], $correlativo++);
+                } while (isset($numerosReservados[$numero])
+                    || CertificadoEmitido::withTrashed()->where('numero_certificado', $numero)->exists());
+
+                $numerosReservados[$numero] = true;
+                $correlativosPorTipo[$idTipo] = $correlativo;
+
+                $parametrosRuta = [
+                    'certificado' => $tramite->id,
+                    'plantilla' => $plantilla->id,
+                ];
+                if ($registro) {
+                    $parametrosRuta['registro'] = $registro->id;
+                }
+
+                $documentos[] = [
+                    'indice' => count($documentos),
+                    'id_seguimiento' => (int) $seguimiento->id,
+                    'id_certificado' => (int) $tramite->id,
+                    'id_certificado_registro' => $registro?->id ? (int) $registro->id : null,
+                    'id_tipo_certificado' => $idTipo,
+                    'id_plantilla_certificado' => (int) $plantilla->id,
+                    'numero_certificado' => $numero,
+                    'requiere_qr' => $this->usaQrVerificacion($tramite, $plantilla),
+                    'url_render' => route('certificados_emitir', $parametrosRuta),
+                    'renderizado' => false,
+                ];
+            }
+        }
+
+        if ($errores !== []) {
+            return response()->json([
+                'message' => 'No se pudo preparar la emisión. '.implode(' ', array_unique($errores)),
+            ], 422);
+        }
+
+        if ($documentos === []) {
+            return response()->json(['message' => 'No hay certificados pendientes para emitir.'], 422);
+        }
+
+        $token = (string) Str::uuid();
+        $plan = [
+            'id_usuario' => (int) $request->user()->id,
+            'seguimientos' => $seguimientos->pluck('id')->map(fn ($id) => (int) $id)->all(),
+            'plantillas' => $idsPlantillas,
+            'documentos' => $documentos,
+        ];
+        session()->put('certificados_emitir_lote_renderizados.'.$token, $plan);
+
+        return response()->json([
+            'token' => $token,
+            'documentos' => $documentos,
+        ]);
+    }
+
+    /** Guarda de forma temporal una imagen del certificado renderizada por el navegador. */
+    public function guardarRenderizadoEmisionLote(Request $request, string $token)
+    {
+        abort_unless(Str::isUuid($token), 404);
+        abort_unless($request->user()?->puede('certificados.emitir'), 403);
+
+        $claveSesion = 'certificados_emitir_lote_renderizados.'.$token;
+        $plan = session()->get($claveSesion);
+        abort_unless(is_array($plan) && (int) ($plan['id_usuario'] ?? 0) === (int) $request->user()->id, 404);
+
+        $datos = $request->validate([
+            'indice' => ['required', 'integer', 'min:0'],
+            'form_documento_renderizado' => ['required', 'string', 'max:50000000'],
+            'form_codigo_verificacion' => ['nullable', 'uuid'],
+        ]);
+
+        $indice = (int) $datos['indice'];
+        $documento = $plan['documentos'][$indice] ?? null;
+        abort_unless(is_array($documento), 404);
+
+        $plantilla = PlantillaCertificado::query()
+            ->whereKey($documento['id_plantilla_certificado'])
+            ->where('estado', 'ACTIVO')
+            ->firstOrFail();
+        $medidas = $this->medidasLienzoPlantilla($plantilla->tamano_papel, $plantilla->orientacion);
+        $imagen = $this->validarImagenRenderizada(
+            $datos['form_documento_renderizado'],
+            (int) ($plantilla->ancho_lienzo_px ?: $medidas['ancho']),
+            (int) ($plantilla->alto_lienzo_px ?: $medidas['alto'])
+        );
+
+        if (! $imagen) {
+            return response()->json(['message' => 'La imagen renderizada no coincide con el tamaño de la plantilla.'], 422);
+        }
+
+        $codigoVerificacion = $datos['form_codigo_verificacion'] ?? null;
+        if (($documento['requiere_qr'] ?? false) && blank($codigoVerificacion)) {
+            return response()->json(['message' => 'No se recibió el código QR de este certificado.'], 422);
+        }
+
+        if ($codigoVerificacion && CertificadoEmitido::withTrashed()
+            ->where('codigo_verificacion', $codigoVerificacion)
+            ->exists()) {
+            return response()->json(['message' => 'El código QR ya fue utilizado. Vuelva a preparar el lote.'], 422);
+        }
+
+        $rutaTemporal = $this->rutaRenderizadoEmisionLote((int) $request->user()->id, $token, $indice);
+        if (! Storage::disk('local')->put($rutaTemporal, $imagen)) {
+            return response()->json(['message' => 'No se pudo guardar temporalmente un certificado del lote.'], 500);
+        }
+
+        $plan['documentos'][$indice]['renderizado'] = true;
+        $plan['documentos'][$indice]['codigo_verificacion'] = $codigoVerificacion;
+        session()->put($claveSesion, $plan);
+
+        return response()->json(['guardado' => true]);
+    }
+
+    /** Descarta las imágenes temporales si el navegador no pudo preparar el lote. */
+    public function descartarRenderizadosEmisionLote(Request $request, string $token)
+    {
+        abort_unless(Str::isUuid($token), 404);
+
+        $claveSesion = 'certificados_emitir_lote_renderizados.'.$token;
+        $plan = session()->get($claveSesion);
+        if (is_array($plan) && (int) ($plan['id_usuario'] ?? 0) === (int) $request->user()?->id) {
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $token);
+        }
+
+        return response()->noContent();
+    }
+
+    private function rutaRenderizadoEmisionLote(int $idUsuario, string $token, int $indice): string
+    {
+        return 'certificados-lotes-temporales/'.$idUsuario.'/'.$token.'/'.$indice.'.txt';
+    }
+
+    private function limpiarRenderizadosEmisionLote(int $idUsuario, string $token): void
+    {
+        if (! Str::isUuid($token)) {
+            return;
+        }
+
+        Storage::disk('local')->deleteDirectory('certificados-lotes-temporales/'.$idUsuario.'/'.$token);
+        session()->forget('certificados_emitir_lote_renderizados.'.$token);
+    }
+
+    /**
+     * Emite el lote en una sola transacción usando los renders Fabric preparados
+     * en el navegador para conservar el mismo formato de la emisión individual.
+     */
+    public function guardarEmisionLote(Request $request)
+    {
+        abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
+
+        $datos = $request->validate([
+            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'plantillas' => ['required', 'array'],
+            'plantillas.*' => ['required', 'integer', 'min:1'],
+            'render_lote_token' => ['required', 'uuid'],
+        ]);
+
+        $tokenRenderizado = (string) $datos['render_lote_token'];
+        $planRenderizado = session()->get('certificados_emitir_lote_renderizados.'.$tokenRenderizado);
+        if (! is_array($planRenderizado)
+            || (int) ($planRenderizado['id_usuario'] ?? 0) !== (int) $request->user()->id) {
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'No se encontraron los certificados renderizados del lote. Vuelva a preparar la emisión.');
+        }
+
+        [$seguimientos, $errores] = $this->tramitesSeleccionadosParaEmisionLote($datos['seguimientos']);
+        $idsPlantillas = collect($datos['plantillas'])
+            ->mapWithKeys(fn ($id, $idTipo) => [(int) $idTipo => (int) $id])
+            ->sortKeys()
+            ->all();
+        $plantillasPlanificadas = collect($planRenderizado['plantillas'] ?? [])
+            ->mapWithKeys(fn ($id, $idTipo) => [(int) $idTipo => (int) $id])
+            ->sortKeys()
+            ->all();
+
+        $idsSeguimientosNormalizados = collect($datos['seguimientos'])
+            ->map(fn ($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+        $idsSeguimientosPlanificados = collect($planRenderizado['seguimientos'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+        $rendersCompletos = collect($planRenderizado['documentos'] ?? [])->every(
+            fn ($documento) => (bool) ($documento['renderizado'] ?? false)
+        );
+
+        if ($idsSeguimientosNormalizados !== $idsSeguimientosPlanificados
+            || $idsPlantillas !== $plantillasPlanificadas
+            || ! $rendersCompletos
+            || count($planRenderizado['documentos'] ?? []) === 0) {
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'La selección o los documentos renderizados cambiaron. Vuelva a preparar la emisión por lote.');
+        }
 
         // Comprueba plantillas y QR antes de abrir la transacción para que un
         // error de configuración no deje el lote a medias.
@@ -990,6 +1246,8 @@ class CertificadoController extends Controller
         }
 
         if ($errores !== []) {
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+
             return redirect()->route('seguimientos_finalizados')
                 ->with('error', 'No se emitió ningún certificado. '.implode(' ', array_unique($errores)));
         }
@@ -1004,8 +1262,17 @@ class CertificadoController extends Controller
         $emisionesGeneradas = [];
 
         try {
-            $cantidadDocumentos = DB::transaction(function () use ($seguimientos, $idsPlantillas, &$archivosGenerados, &$emisionesGeneradas) {
+            $cantidadDocumentos = DB::transaction(function () use (
+                $seguimientos,
+                $idsPlantillas,
+                $planRenderizado,
+                $tokenRenderizado,
+                $request,
+                &$archivosGenerados,
+                &$emisionesGeneradas
+            ) {
                 $total = 0;
+                $indiceDocumento = 0;
 
                 foreach ($seguimientos as $seguimientoSeleccionado) {
                     // Se bloquea y vuelve a cargar cada trámite para detectar cambios
@@ -1056,11 +1323,55 @@ class CertificadoController extends Controller
                     }
 
                     foreach ($registros as $registro) {
-                        $codigoQr = $qrHabilitado ? $this->nuevoCodigoVerificacion() : null;
+                        $documentoRenderizado = $planRenderizado['documentos'][$indiceDocumento] ?? null;
+                        if (! is_array($documentoRenderizado)
+                            || (int) $documentoRenderizado['id_seguimiento'] !== (int) $seguimientoSeleccionado->id
+                            || (int) $documentoRenderizado['id_certificado'] !== (int) $tramite->id
+                            || (int) $documentoRenderizado['id_plantilla_certificado'] !== (int) $plantilla->id
+                            || (int) ($documentoRenderizado['id_certificado_registro'] ?? 0) !== (int) ($registro?->id ?? 0)) {
+                            throw ValidationException::withMessages([
+                                'seguimientos' => 'El orden de los documentos renderizados no coincide con el lote seleccionado.',
+                            ]);
+                        }
+
+                        $rutaRenderTemporal = $this->rutaRenderizadoEmisionLote(
+                            (int) $request->user()->id,
+                            $tokenRenderizado,
+                            $indiceDocumento
+                        );
+                        if (! Storage::disk('local')->exists($rutaRenderTemporal)) {
+                            throw ValidationException::withMessages([
+                                'seguimientos' => 'Falta el render de uno de los certificados. Vuelva a preparar el lote.',
+                            ]);
+                        }
+
+                        $medidasPlantilla = $this->medidasLienzoPlantilla($plantilla->tamano_papel, $plantilla->orientacion);
+                        $imagenRenderizada = $this->validarImagenRenderizada(
+                            Storage::disk('local')->get($rutaRenderTemporal),
+                            (int) ($plantilla->ancho_lienzo_px ?: $medidasPlantilla['ancho']),
+                            (int) ($plantilla->alto_lienzo_px ?: $medidasPlantilla['alto'])
+                        );
+                        if (! $imagenRenderizada) {
+                            throw ValidationException::withMessages([
+                                'seguimientos' => 'Uno de los renders del lote no coincide con el tamaño de la plantilla.',
+                            ]);
+                        }
+
+                        $codigoQr = $qrHabilitado
+                            ? ($documentoRenderizado['codigo_verificacion'] ?? null)
+                            : null;
+                        if ($qrHabilitado && (blank($codigoQr) || CertificadoEmitido::withTrashed()
+                            ->where('codigo_verificacion', $codigoQr)
+                            ->exists())) {
+                            throw ValidationException::withMessages([
+                                'seguimientos' => 'Uno de los códigos QR del lote ya fue utilizado. Vuelva a preparar la emisión.',
+                            ]);
+                        }
+
                         $numeroCertificado = $this->siguienteNumeroCertificado(
                             $tramite->tipoCertificado,
                             $vigencia['fecha_inicio'],
-                            null
+                            $documentoRenderizado['numero_certificado']
                         );
                         $datosEmision = [
                             'id_certificado' => $tramite->id,
@@ -1082,13 +1393,18 @@ class CertificadoController extends Controller
                         $emision = CertificadoEmitido::create($datosEmision);
                         $emision->setRelation('certificadoRegistro', $registro);
 
-                        // El renderizador de PDF usa la plantilla, sus elementos,
-                        // los valores del trámite y el QR recién reservado.
-                        $rutaDocumento = $this->generarDocumentoEmitido($tramite, $emision, $plantilla);
+                        // El PDF de lote reutiliza el mismo render del navegador que la emisión individual.
+                        $rutaDocumento = $this->generarDocumentoEmitido(
+                            $tramite,
+                            $emision,
+                            $plantilla,
+                            $imagenRenderizada
+                        );
                         $archivosGenerados[] = $rutaDocumento;
                         $emision->update(['url_documento' => $rutaDocumento]);
                         $emisionesGeneradas[] = (int) $emision->id;
                         $total++;
+                        $indiceDocumento++;
                     }
 
                     // En tipos por lote, el trámite pasa a EMITIDO solo al contar
@@ -1098,12 +1414,19 @@ class CertificadoController extends Controller
                     }
                 }
 
+                if ($indiceDocumento !== count($planRenderizado['documentos'])) {
+                    throw ValidationException::withMessages([
+                        'seguimientos' => 'La cantidad de renders no coincide con los certificados pendientes del lote.',
+                    ]);
+                }
+
                 return $total;
             // No se reintenta automáticamente: la generación de PDF escribe archivos
             // fuera de la transacción y un reintento podría crear archivos huérfanos.
             }, 1);
         } catch (ValidationException $error) {
             Storage::disk('local')->delete($archivosGenerados);
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
             $mensajes = collect($error->errors())->flatten()->unique()->implode(' ');
 
             return redirect()->route('seguimientos_finalizados')
@@ -1112,11 +1435,14 @@ class CertificadoController extends Controller
             // Si el PDF o la transacción falla, borra los archivos que todavía no
             // tienen un registro confirmado en la base de datos.
             Storage::disk('local')->delete($archivosGenerados);
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
             report($error);
 
             return redirect()->route('seguimientos_finalizados')
                 ->with('error', 'No se pudo completar la emisión por lote. No se confirmó ningún certificado.');
         }
+
+        $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
 
         // El token conserva en sesión qué documentos recién emitidos forman
         // este lote, sin exponer sus rutas privadas ni reemplazar los PDF individuales.
@@ -1215,6 +1541,8 @@ class CertificadoController extends Controller
             ->filter(fn ($fila) => $fila->registro
                 && filled($fila->registro->numero_lote)
                 && ! $fila->emision)
+            // Mantiene el mismo orden entre la preparación del render y el guardado.
+            ->sortBy('id')
             ->values();
     }
 
