@@ -88,6 +88,74 @@
             white-space: nowrap !important;
         }
 
+        /* Reduce un poco los botones por fila, sin tocar los botones de otras bandejas. */
+        .solicitudes-panel-body.is-final-table table td:last-child a,
+        .solicitudes-panel-body.is-final-table table td:last-child button {
+            font-size: 10px !important;
+            line-height: 1.15 !important;
+            padding: 3px 6px !important;
+        }
+
+        /* Conserva tipografía y acciones compactas en la consulta general. */
+        .solicitudes-panel-body.is-follow-table table td {
+            font-size: 12px;
+        }
+
+        .solicitudes-panel-body.is-follow-table table td:last-child a,
+        .solicitudes-panel-body.is-follow-table table td:last-child button {
+            font-size: 10px !important;
+            line-height: 1.15 !important;
+            padding: 3px 6px !important;
+        }
+
+        /* Tipografía y botones compactos en Trámites para atender. */
+        .solicitudes-panel-body.is-inbox-table table td {
+            font-size: 12px;
+        }
+
+        .solicitudes-panel-body.is-inbox-table table td:last-child a,
+        .solicitudes-panel-body.is-inbox-table table td:last-child button {
+            font-size: 10px !important;
+            line-height: 1.15 !important;
+            padding: 3px 6px !important;
+        }
+
+        /* Clase adicional para limitar este formato a Trámites registrados. */
+        .solicitudes-panel-body.is-registered-table table td {
+            font-size: 12px;
+        }
+
+        /* Código trámite es un identificador corto; reserva solo el ancho necesario. */
+        .solicitudes-panel-body.is-registered-table table th:first-child,
+        .solicitudes-panel-body.is-registered-table table td:first-child {
+            width: 115px;
+            min-width: 115px;
+            max-width: 115px;
+        }
+
+        /* Mantiene visible la acción para abrir cada trámite. */
+        .solicitudes-panel-body.is-registered-table table th:last-child,
+        .solicitudes-panel-body.is-registered-table table td:last-child {
+            width: 130px;
+            min-width: 130px;
+            max-width: 130px;
+        }
+
+        .solicitudes-panel-body.is-registered-table table td:last-child a,
+        .solicitudes-panel-body.is-registered-table table td:last-child button {
+            font-size: 10px !important;
+            line-height: 1.15 !important;
+            padding: 3px 6px !important;
+        }
+
+        /* Reduce solo el espacio vertical de las filas en las tres bandejas solicitadas. */
+        .solicitudes-panel-body.is-registered-table table td,
+        .solicitudes-panel-body.is-inbox-table table td,
+        .solicitudes-panel-body.is-follow-table table td {
+            padding-top: 5px !important;
+            padding-bottom: 5px !important;
+        }
+
         .solicitudes-panel-body.is-sent-table table {
             min-width: 1040px;
         }
@@ -104,22 +172,38 @@
             min-width: 1280px;
         }
 
+        /* Compacta los datos de todas las columnas solo en Trámites finalizados. */
+        .solicitudes-panel-body.is-final-table table td {
+            font-size: 12px;
+        }
+
         .solicitudes-panel-body.is-sent-table table th:nth-child(2),
         .solicitudes-panel-body.is-sent-table table td:nth-child(2),
         .solicitudes-panel-body.is-follow-table table th:nth-child(2),
-        .solicitudes-panel-body.is-follow-table table td:nth-child(2),
+        .solicitudes-panel-body.is-follow-table table td:nth-child(2) {
+            min-width: 140px;
+        }
+
+        /* El ID es corto; evita reservarle el ancho usado por columnas con texto largo. */
         .solicitudes-panel-body.is-final-table table th:nth-child(2),
         .solicitudes-panel-body.is-final-table table td:nth-child(2) {
-            min-width: 140px;
+            width: 70px;
+            min-width: 70px;
+            max-width: 70px;
         }
 
         .solicitudes-panel-body.is-sent-table table th:nth-child(3),
         .solicitudes-panel-body.is-sent-table table td:nth-child(3),
         .solicitudes-panel-body.is-follow-table table th:nth-child(3),
-        .solicitudes-panel-body.is-follow-table table td:nth-child(3),
+        .solicitudes-panel-body.is-follow-table table td:nth-child(3) {
+            min-width: 220px;
+        }
+
+        /* En finalizados el nombre largo se muestra completo al pasar el cursor. */
         .solicitudes-panel-body.is-final-table table th:nth-child(3),
         .solicitudes-panel-body.is-final-table table td:nth-child(3) {
-            min-width: 220px;
+            min-width: 185px;
+            max-width: 185px;
         }
 
         .solicitudes-panel-body.is-sent-table table th:nth-child(4),

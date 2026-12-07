@@ -414,8 +414,9 @@ class SeguimientoTable extends DataTableComponent
             ]);
         }
 
-        // Las solicitudes y los trámites registrados se muestran del más reciente al más antiguo.
-        if (in_array($this->bandeja, ['enviadas', 'registrados'], true)) {
+        // Mis trámites usa el orden de la tabla; Trámites registrados lo aplica en la consulta
+        // para no mostrarlo como si fuera un orden elegido manualmente.
+        if ($this->bandeja === 'enviadas') {
             $this->setDefaultSort('created_at', 'desc');
         }
     }
@@ -673,6 +674,14 @@ class SeguimientoTable extends DataTableComponent
             $consulta->whereDate($fechaInicio, '<=', $filtros['hasta']);
         }
 
+        // Sin una columna elegida por el usuario, lo último registrado aparece primero.
+        // Cuando hay orden manual, se deja que la columna de la tabla lo controle.
+        if ($this->getSorts() === []) {
+            return $consulta
+                ->orderBy('seguimientos.created_at', 'desc')
+                ->orderBy('seguimientos.id', 'desc');
+        }
+
         return $consulta;
     }
 
@@ -835,11 +844,11 @@ class SeguimientoTable extends DataTableComponent
     }
 
     // Mis trámites: muestra lo necesario para que el solicitante revise su solicitud.
-    private function columnasMisTramites(): array
+    private function columnasMisTramites(bool $tipoCompacto = false, bool $codigoCorto = false): array
     {
         return [
-            $this->columnaCodigoTramite(),
-            $this->columnaTipoTramite(),
+            $this->columnaCodigoTramite($codigoCorto),
+            $tipoCompacto ? $this->columnaTipoTramiteCompacta() : $this->columnaTipoTramite(),
             $this->columnaBeneficiario(),
             $this->columnaTramitadorConRelacion(),
             $this->columnaFechaHora(),
@@ -851,7 +860,7 @@ class SeguimientoTable extends DataTableComponent
     // El personal ve los trámites correspondientes a sus áreas autorizadas.
     private function columnasTramitesRegistradosPorArea(): array
     {
-        return $this->columnasMisTramites();
+        return $this->columnasMisTramites(tipoCompacto: true, codigoCorto: true);
     }
 
     // Seguimiento de Trámites: vista interna para ubicar cualquier trámite.
@@ -859,8 +868,7 @@ class SeguimientoTable extends DataTableComponent
     {
         return [
             Column::make('Id', 'id')->sortable(),
-            $this->columnaCodigoTramite(),
-            $this->columnaTipoTramite(),
+            $this->columnaTipoTramiteCompacta(),
             $this->columnaBeneficiario(),
             $this->columnaTramitadorConRelacion(),
             $this->columnaUsuarioActualTramite(),
@@ -880,12 +888,12 @@ class SeguimientoTable extends DataTableComponent
                 // El orden seleccionado por ID reemplaza la fecha predeterminada.
                 return $consulta->reorder()->orderBy('seguimientos.id', $direccion);
             }),
-            $this->columnaTipoTramite(),
+            $this->columnaTipoTramiteCompacta(),
             $this->columnaBeneficiario(),
             $this->columnaTramitadorConRelacion(),
             $this->columnaFechasTramite(),
             $this->columnaUltimoUsuario(),
-            $this->columnaRequisitosCumplidos(),
+            $this->columnaRequisitosCumplidosCompacta(),
             $this->columnaEstado(),
             $this->columnaAcciones(),
         ];
@@ -896,8 +904,7 @@ class SeguimientoTable extends DataTableComponent
     {
         return [
             Column::make('Id', 'id')->sortable(),
-            $this->columnaCodigoTramite(),
-            $this->columnaTipoTramite(),
+            $this->columnaTipoTramiteCompacta(),
             $this->columnaBeneficiario(),
             $this->columnaTramitadorConRelacion(),
             $this->columnaFechaHoraInicio(),
@@ -914,9 +921,9 @@ class SeguimientoTable extends DataTableComponent
     |--------------------------------------------------------------------------
     */
 
-    private function columnaCodigoTramite(): Column
+    private function columnaCodigoTramite(bool $codigoCorto = false): Column
     {
-        return Column::make('Código trámite', 'id_certificado')
+        return Column::make($codigoCorto ? 'Código' : 'Código trámite', 'id_certificado')
             ->format(fn ($valor) => $valor ? (string) $valor : 'Sin código')
             ->searchable(function (Builder $query, string $search) {
                 if (ctype_digit($search)) {
@@ -932,6 +939,27 @@ class SeguimientoTable extends DataTableComponent
             ->searchable(function (Builder $query, string $search) {
                 $query->orWhereHas('certificado.tipoCertificado', function (Builder $consulta) use ($search) {
                     $consulta->where('nombre', 'like', '%' . $search . '%');
+                });
+            });
+    }
+
+    /** Evita que los nombres extensos estiren las filas y conserva el texto completo en el tooltip. */
+    private function columnaTipoTramiteCompacta(): Column
+    {
+        return Column::make('Tipo de trámite', 'id_certificado')
+            // label() recibe primero el modelo de la fila y luego la columna.
+            ->label(function ($fila) {
+                $nombre = $fila->certificado?->tipoCertificado?->nombre ?: 'Sin tipo';
+
+                return '<span title="' . e($nombre) . '" aria-label="' . e($nombre) . '"'
+                    . ' style="display:block;max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.25">'
+                    . e($nombre)
+                    . '</span>';
+            })
+            ->html()
+            ->searchable(function (Builder $consulta, string $busqueda) {
+                $consulta->orWhereHas('certificado.tipoCertificado', function (Builder $tipo) use ($busqueda) {
+                    $tipo->where('nombre', 'like', '%' . $busqueda . '%');
                 });
             });
     }
@@ -1006,6 +1034,7 @@ class SeguimientoTable extends DataTableComponent
                     ->orderBy(DB::raw($this->sqlFechaFinalizacion()), $direccion)
                     ->orderBy('seguimientos.id', $direccion);
             })
+            ->setSortingPillTitle('Fecha de finalización')
             ->setSortingPillDirections('Más antiguos', 'Más recientes');
     }
 
@@ -1023,9 +1052,10 @@ class SeguimientoTable extends DataTableComponent
             ->sortable();
     }
 
-    private function columnaRequisitosCumplidos(): Column
+    /** Usa un encabezado corto solo en finalizados; el dato sigue indicando cumplidos/total. */
+    private function columnaRequisitosCumplidosCompacta(): Column
     {
-        return Column::make('Requisitos cumplidos')
+        return Column::make('Req. cumplidos')
             ->label(fn ($fila) => $this->htmlRequisitosCumplidos($fila))
             ->html();
     }
@@ -1252,13 +1282,15 @@ class SeguimientoTable extends DataTableComponent
         $requisitos = $seguimiento->certificado?->certificadoRequisitos;
 
         if (!$requisitos || $requisitos->isEmpty()) {
-            return '<span class="text-slate-500">Sin requisitos</span>';
+            return '<span class="text-slate-500" title="Este certificado no tiene requisitos configurados">Sin requisitos</span>';
         }
 
         $cumplidos = $requisitos->where('cumple', 'SI')->count();
         $total = $requisitos->count();
+        $descripcion = $cumplidos . ' de ' . $total . ' requisitos cumplidos';
 
-        return '<span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-black text-emerald-700">'
+        return '<span class="inline-flex items-center rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-black text-emerald-700"'
+            . ' title="' . e($descripcion) . '" aria-label="' . e($descripcion) . '">'
             . e($cumplidos . '/' . $total)
             . '</span>';
     }

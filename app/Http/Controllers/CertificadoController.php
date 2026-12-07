@@ -547,6 +547,12 @@ class CertificadoController extends Controller
         $esRegistroPropio = request('bandeja') === 'registrados'
             && $usuarioActual
             && (int) $certificado->id_usuario_registro === (int) $usuarioActual->id;
+        // La bandeja de registrados permite abrir cualquier trámite de las áreas autorizadas,
+        // aunque lo haya ingresado otro usuario. El middleware también exige este permiso.
+        $esRegistroVisibleEnArea = request('bandeja') === 'registrados'
+            && $usuarioActual
+            && $usuarioActual->puede('seguimientos_tramite.registrados')
+            && $this->usuarioPuedeAccederAreaCertificado($certificado);
         // Ultima etapa abierta: desde aqui el jefe puede asignar o revisar si aun no derivo a tecnico.
         $seguimientoAtencionActual = $certificado->seguimientos
             ->sortByDesc('id')
@@ -567,7 +573,7 @@ class CertificadoController extends Controller
             ], true)
         );
 
-        if (! $esSolicitante && ! $esRegistroPropio && ! $participaEnSeguimiento && ! $puedeConsultaGeneral) {
+        if (! $esSolicitante && ! $esRegistroPropio && ! $esRegistroVisibleEnArea && ! $participaEnSeguimiento && ! $puedeConsultaGeneral) {
             abort(403, 'No tiene permiso para ver este tramite.');
         }
 

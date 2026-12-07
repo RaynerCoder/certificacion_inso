@@ -143,8 +143,6 @@ class CertificadoEmitidoTable extends DataTableComponent
     {
         $this->setPrimaryKey('id');
         $this->setTableName('certificados_emitidos');
-        // Al abrir la bandeja, muestra primero las emisiones más recientes.
-        $this->setDefaultSort('fecha_emision', 'desc');
         // Mantiene los filtros visibles antes de la tabla, en lugar del menú desplegable.
         $this->setConfigurableArea('before-tools', [
             'certificados.emitir_certificado.filtros_emitidos',
@@ -246,7 +244,8 @@ class CertificadoEmitidoTable extends DataTableComponent
                 : 'whitespace-normal break-words leading-5';
 
             return [
-                'class' => "px-2.5 py-1.5 align-middle text-[13px] text-slate-800 leading-4 {$presentacion}",
+                // Mantiene compactos todos los datos de la tabla de certificados emitidos.
+                'class' => "px-2.5 py-1.5 align-middle text-[12px] text-slate-800 leading-4 {$presentacion}",
                 'data-column' => $identificador,
                 'data-label' => $column->getTitle(),
                 'style' => $ancho,
@@ -303,7 +302,11 @@ class CertificadoEmitidoTable extends DataTableComponent
             $consulta->whereDate('certificados_emitidos.fecha_emision', '<=', $filtros['hasta']);
         }
 
-        return $consulta;
+        // Orden inicial silencioso: las emisiones nuevas primero; el ID desempata.
+        // Los callbacks de ordenamiento de los encabezados reemplazan este criterio.
+        return $consulta
+            ->orderBy('certificados_emitidos.fecha_emision', 'desc')
+            ->orderBy('certificados_emitidos.id', 'desc');
     }
 
     /** El selector horizontal usa opciones limitadas a las áreas del usuario. */
@@ -357,7 +360,11 @@ class CertificadoEmitidoTable extends DataTableComponent
                 ->label(function (CertificadoEmitido $fila) {
                     $nombre = $fila->certificado?->tipoCertificado?->nombre ?: 'Sin tipo';
 
-                    return '<span class="line-clamp-2" title="'.e($nombre).'">'.e($nombre).'</span>';
+                    // Una línea compacta evita filas altas; el tooltip conserva el nombre completo.
+                    return '<span title="'.e($nombre).'" aria-label="'.e($nombre).'"'
+                        .' style="display:block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.25">'
+                        .e($nombre)
+                        .'</span>';
                 })
                 ->html()
                 ->searchable(function (Builder $consulta, string $busqueda) {

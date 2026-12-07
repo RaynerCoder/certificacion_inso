@@ -22,7 +22,7 @@
     @endif
 
     <section class="solicitudes-panel">
-        <div class="solicitudes-panel-body is-sent-table">
+        <div class="solicitudes-panel-body is-sent-table is-registered-table">
             @livewire('datatables.seguimiento-table', ['bandeja' => $bandeja], key('seguimientos-' . $bandeja))
         </div>
     </section>

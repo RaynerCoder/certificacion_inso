@@ -14,6 +14,14 @@
 ]">
 
     <style>
+        /* Acciones compactas solo en la tabla de certificados emitidos. */
+        .certificados-emitidos-table td[data-column="acciones"] a,
+        .certificados-emitidos-table td[data-column="acciones"] button {
+            font-size: 10px !important;
+            line-height: 1.15 !important;
+            padding: 3px 6px !important;
+        }
+
         @media (max-width: 767px) {
             .certificados-emitidos-table-shell {
                 overflow: visible !important;
@@ -85,6 +93,12 @@
                 white-space: normal;
                 gap: .4rem;
             }
+        }
+
+        /* Compacta verticalmente las filas sin reducir su espacio horizontal. */
+        .certificados-emitidos-table tbody td {
+            padding-top: 5px !important;
+            padding-bottom: 5px !important;
         }
     </style>
 
