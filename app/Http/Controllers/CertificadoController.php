@@ -912,9 +912,11 @@ class CertificadoController extends Controller
 
         // Una plantilla se escoge por tipo; así los tipos distintos del mismo lote
         // pueden conservar sus propias plantillas y reglas de emisión.
+        // Los números mostrados son una previsión y siguen el mismo orden de emisión.
+        $numerosPrevistosPorSeguimiento = $this->previsualizarNumerosEmisionLote($seguimientos);
         $grupos = $seguimientos
             ->groupBy(fn (Seguimiento $seguimiento) => $seguimiento->certificado->id_tipo_certificado)
-            ->map(function ($tramites) {
+            ->map(function ($tramites) use ($numerosPrevistosPorSeguimiento) {
                 $certificado = $tramites->first()->certificado;
                 // El resumen solo necesita los datos que se muestran en el selector.
                 $plantillas = PlantillaCertificado::query()
@@ -932,6 +934,9 @@ class CertificadoController extends Controller
                         $this->cantidadDocumentosPendientesEmision($seguimiento->certificado)),
                     'documentos_por_tramite' => $tramites->mapWithKeys(fn (Seguimiento $seguimiento) => [
                         $seguimiento->id => $this->cantidadDocumentosPendientesEmision($seguimiento->certificado),
+                    ]),
+                    'numeros_por_tramite' => $tramites->mapWithKeys(fn (Seguimiento $seguimiento) => [
+                        $seguimiento->id => $numerosPrevistosPorSeguimiento[$seguimiento->id] ?? [],
                     ]),
                 ];
             })
@@ -976,11 +981,7 @@ class CertificadoController extends Controller
             ], 422);
         }
 
-        $seguimientos = $seguimientos->sortBy(fn (Seguimiento $seguimiento) => [
-            (int) $seguimiento->certificado->id_tipo_certificado,
-            (int) $seguimiento->certificado->id,
-        ])->values();
-
+        // tramitesSeleccionadosParaEmisionLote conserva el orden recibido del formulario.
         $correlativosPorTipo = [];
         $numerosReservados = [];
         $documentos = [];
@@ -1252,12 +1253,6 @@ class CertificadoController extends Controller
                 ->with('error', 'No se emitió ningún certificado. '.implode(' ', array_unique($errores)));
         }
 
-        // El orden estable de bloqueo reduce esperas cuando varios usuarios emiten
-        // lotes que incluyen certificados del mismo tipo.
-        $seguimientos = $seguimientos->sortBy(fn (Seguimiento $seguimiento) => [
-            (int) $seguimiento->certificado->id_tipo_certificado,
-            (int) $seguimiento->certificado->id,
-        ])->values();
         $archivosGenerados = [];
         $emisionesGeneradas = [];
 
@@ -1273,14 +1268,34 @@ class CertificadoController extends Controller
             ) {
                 $total = 0;
                 $indiceDocumento = 0;
+                $tramitesBloqueados = [];
 
-                foreach ($seguimientos as $seguimientoSeleccionado) {
-                    // Se bloquea y vuelve a cargar cada trámite para detectar cambios
-                    // hechos por otra persona mientras el usuario revisaba el resumen.
-                    $tramite = Certificado::query()
+                // Los bloqueos se toman por ID ascendente para reducir deadlocks,
+                // pero las emisiones se procesan después en el orden seleccionado.
+                foreach ($seguimientos->sortBy('id_certificado')->values() as $seleccionado) {
+                    $tramitesBloqueados[$seleccionado->id_certificado] = Certificado::query()
                         ->with($this->relacionesParaEmision())
                         ->lockForUpdate()
-                        ->findOrFail($seguimientoSeleccionado->id_certificado);
+                        ->findOrFail($seleccionado->id_certificado);
+                }
+
+                // También se bloquean correlativos por tipo en orden fijo; así se
+                // conserva la selección al emitir sin aumentar el riesgo de deadlock.
+                $idsTiposSeleccionados = $seguimientos
+                    ->map(fn (Seguimiento $seleccionado) =>
+                        (int) $seleccionado->certificado->id_tipo_certificado
+                    )
+                    ->unique()
+                    ->sort()
+                    ->values();
+
+                foreach ($idsTiposSeleccionados as $idTipo) {
+                    TipoCertificado::query()->lockForUpdate()->findOrFail($idTipo);
+                }
+
+                foreach ($seguimientos as $seguimientoSeleccionado) {
+                    // Se procesa en el orden seleccionado y se usa el trámite ya bloqueado.
+                    $tramite = $tramitesBloqueados[$seguimientoSeleccionado->id_certificado];
 
                     if (! $this->usuarioPuedeEmitirCertificado($tramite)) {
                         throw ValidationException::withMessages([
@@ -1528,6 +1543,55 @@ class CertificadoController extends Controller
         }
 
         return [$seguimientos, $errores];
+    }
+
+    /**
+     * Calcula el código previsto para cada trámite en la pantalla de confirmación.
+     * Usa el mismo orden y las mismas reglas de reserva que la preparación del lote;
+     * el número se vuelve a validar al preparar la emisión real.
+     */
+    private function previsualizarNumerosEmisionLote($seguimientos): array
+    {
+        $correlativosPorTipo = [];
+        $numerosReservados = [];
+        $numerosPorSeguimiento = [];
+
+        // La misma secuencia seleccionada alimenta las filas y sus correlativos.
+        foreach ($seguimientos as $seguimiento) {
+            $certificado = $seguimiento->certificado;
+            $vigencia = $this->datosVigenciaParaEmision($certificado);
+
+            if (! $vigencia['disponible']) {
+                continue;
+            }
+
+            $registros = $certificado->tipoCertificado?->modo_emision === 'POR_LOTE'
+                ? $this->registrosPendientesEmisionLote($certificado)
+                : collect([null]);
+
+            if ($registros->isEmpty()) {
+                continue;
+            }
+
+            $tipo = $certificado->tipoCertificado;
+            $idTipo = (int) $tipo->id;
+            $correlativo = $correlativosPorTipo[$idTipo]
+                ?? max(1, (int) ($tipo->siguiente_correlativo ?? 1));
+
+            foreach ($registros as $registro) {
+                // No se propone un número ya usado ni uno repetido en este mismo lote.
+                do {
+                    $numero = $tipo->formarNumeroCertificado($vigencia['fecha_inicio'], $correlativo++);
+                } while (isset($numerosReservados[$numero])
+                    || CertificadoEmitido::withTrashed()->where('numero_certificado', $numero)->exists());
+
+                $numerosReservados[$numero] = true;
+                $correlativosPorTipo[$idTipo] = $correlativo;
+                $numerosPorSeguimiento[$seguimiento->id][] = $numero;
+            }
+        }
+
+        return $numerosPorSeguimiento;
     }
 
     /** Devuelve los registros de lote que todavía no tienen un documento vigente. */

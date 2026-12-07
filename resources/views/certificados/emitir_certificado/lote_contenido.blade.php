@@ -66,12 +66,17 @@
                         </select>
                     </label>
 
+                    <p class="text-xs text-slate-500">
+                        El correlativo sigue el orden seleccionado y el sistema valida nuevamente el código al emitir.
+                    </p>
+
                     <div class="overflow-x-auto rounded-lg border border-slate-200">
                         <table class="min-w-full divide-y divide-slate-200 text-sm">
                             <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                                 <tr>
                                     <th class="px-3 py-2.5 font-bold">Trámite</th>
                                     <th class="px-3 py-2.5 font-bold">Solicitante</th>
+                                    <th class="px-3 py-2.5 font-bold">Código de certificado</th>
                                     <th class="px-3 py-2.5 text-right font-bold">Documentos</th>
                                 </tr>
                             </thead>
@@ -87,10 +92,18 @@
                                                 $solicitante?->natural?->apellido_materno,
                                             ])));
                                         $documentosPendientes = $grupo['documentos_por_tramite']->get($seguimiento->id, 0);
+                                        $numerosPrevistos = $grupo['numeros_por_tramite']->get($seguimiento->id, []);
                                     @endphp
                                     <tr>
                                         <td class="whitespace-nowrap px-3 py-3 font-semibold text-slate-800">#{{ $certificado?->id }}</td>
                                         <td class="px-3 py-3 text-slate-700">{{ $nombreSolicitante ?: 'Sin solicitante' }}</td>
+                                        <td class="whitespace-nowrap px-3 py-3 text-slate-700">
+                                            @forelse ($numerosPrevistos as $numeroPrevisto)
+                                                <span class="mb-1 inline-flex rounded-md bg-blue-50 px-2 py-1 font-semibold text-blue-800">{{ $numeroPrevisto }}</span>
+                                            @empty
+                                                <span class="text-slate-400">Sin código previsto</span>
+                                            @endforelse
+                                        </td>
                                         <td class="whitespace-nowrap px-3 py-3 text-right font-semibold text-slate-700">{{ $documentosPendientes }}</td>
                                     </tr>
                                 @endforeach
