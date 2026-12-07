@@ -21,6 +21,9 @@ class SeguimientoTable extends DataTableComponent
 {
     protected $model = Seguimiento::class;
 
+    // Mantiene acotado el volumen de cada emisión por lote.
+    private const MAX_TRAMITES_POR_EMISION_LOTE = 20;
+
     /**
      * En la bandeja de finalizados, permite preparar la emisión de los trámites
      * que el funcionario marcó con las casillas de selección de la tabla.
@@ -59,8 +62,8 @@ class SeguimientoTable extends DataTableComponent
             return;
         }
 
-        if (count($ids) > 50) {
-            session()->flash('error', 'Seleccione hasta 50 trámites por lote.');
+        if (count($ids) > self::MAX_TRAMITES_POR_EMISION_LOTE) {
+            session()->flash('error', 'Seleccione hasta 20 trámites por lote.');
             $this->redirect(route('seguimientos_finalizados'), navigate: false);
             return;
         }

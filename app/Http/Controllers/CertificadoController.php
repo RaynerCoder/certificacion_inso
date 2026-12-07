@@ -47,6 +47,8 @@ use setasign\Fpdi\Fpdi;
 
 class CertificadoController extends Controller
 {
+    // Limita el trabajo de renderizado y emisión que se procesa en una sola operación.
+    private const MAX_CERTIFICADOS_POR_LOTE = 20;
 
     public function __construct(
         private GestionTramitadoresService $gestionTramitadores,
@@ -890,7 +892,7 @@ class CertificadoController extends Controller
         abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
 
         $datos = Validator::make($request->query(), [
-            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos' => ['required', 'array', 'min:1', 'max:'.self::MAX_CERTIFICADOS_POR_LOTE],
             'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
         ])->validate();
 
@@ -917,13 +919,29 @@ class CertificadoController extends Controller
             (int) $seguimiento->certificado->id,
         ])->values();
 
+        // Cuenta una sola vez los documentos pendientes y aplica el límite real del lote.
+        $documentosPorSeguimiento = $seguimientos->mapWithKeys(fn (Seguimiento $seguimiento) => [
+            $seguimiento->id => $this->cantidadDocumentosPendientesEmision($seguimiento->certificado),
+        ]);
+        $totalDocumentosPendientes = $documentosPorSeguimiento->sum();
+
+        if ($totalDocumentosPendientes > self::MAX_CERTIFICADOS_POR_LOTE) {
+            $mensaje = 'Puede emitir hasta '.self::MAX_CERTIFICADOS_POR_LOTE.' certificados por lote. Seleccione menos trámites.';
+
+            if ($request->boolean('modal')) {
+                return response()->json(['message' => $mensaje], 422);
+            }
+
+            return redirect()->route('seguimientos_finalizados')->with('error', $mensaje);
+        }
+
         // Una plantilla se escoge por tipo; así los tipos distintos del mismo lote
         // pueden conservar sus propias plantillas y reglas de emisión.
         // Los números mostrados son una previsión del mismo orden de emisión.
         $numerosPrevistosPorSeguimiento = $this->previsualizarNumerosEmisionLote($seguimientos);
         $grupos = $seguimientos
             ->groupBy(fn (Seguimiento $seguimiento) => $seguimiento->certificado->id_tipo_certificado)
-            ->map(function ($tramites) use ($numerosPrevistosPorSeguimiento) {
+            ->map(function ($tramites) use ($numerosPrevistosPorSeguimiento, $documentosPorSeguimiento) {
                 $certificado = $tramites->first()->certificado;
                 // El resumen solo necesita los datos que se muestran en el selector.
                 $plantillas = PlantillaCertificado::query()
@@ -938,9 +956,9 @@ class CertificadoController extends Controller
                     'plantillas' => $plantillas,
                     'tramites' => $tramites,
                     'documentos' => $tramites->sum(fn (Seguimiento $seguimiento) =>
-                        $this->cantidadDocumentosPendientesEmision($seguimiento->certificado)),
+                        $documentosPorSeguimiento->get($seguimiento->id, 0)),
                     'documentos_por_tramite' => $tramites->mapWithKeys(fn (Seguimiento $seguimiento) => [
-                        $seguimiento->id => $this->cantidadDocumentosPendientesEmision($seguimiento->certificado),
+                        $seguimiento->id => $documentosPorSeguimiento->get($seguimiento->id, 0),
                     ]),
                     'numeros_por_tramite' => $tramites->mapWithKeys(fn (Seguimiento $seguimiento) => [
                         $seguimiento->id => $numerosPrevistosPorSeguimiento[$seguimiento->id] ?? [],
@@ -970,7 +988,7 @@ class CertificadoController extends Controller
         abort_unless($request->user()?->puede('certificados.emitir'), 403);
 
         $datos = $request->validate([
-            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos' => ['required', 'array', 'min:1', 'max:'.self::MAX_CERTIFICADOS_POR_LOTE],
             'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
             'plantillas' => ['required', 'array'],
             'plantillas.*' => ['required', 'integer', 'min:1'],
@@ -1076,6 +1094,12 @@ class CertificadoController extends Controller
 
         if ($documentos === []) {
             return response()->json(['message' => 'No hay certificados pendientes para emitir.'], 422);
+        }
+
+        if (count($documentos) > self::MAX_CERTIFICADOS_POR_LOTE) {
+            return response()->json([
+                'message' => 'Puede preparar hasta '.self::MAX_CERTIFICADOS_POR_LOTE.' certificados por lote.',
+            ], 422);
         }
 
         $token = (string) Str::uuid();
@@ -1189,7 +1213,7 @@ class CertificadoController extends Controller
         abort_unless(auth()->user()?->puede('certificados.emitir'), 403);
 
         $datos = $request->validate([
-            'seguimientos' => ['required', 'array', 'min:1', 'max:50'],
+            'seguimientos' => ['required', 'array', 'min:1', 'max:'.self::MAX_CERTIFICADOS_POR_LOTE],
             'seguimientos.*' => ['required', 'integer', 'distinct', 'min:1'],
             'plantillas' => ['required', 'array'],
             'plantillas.*' => ['required', 'integer', 'min:1'],
@@ -1202,6 +1226,13 @@ class CertificadoController extends Controller
             || (int) ($planRenderizado['id_usuario'] ?? 0) !== (int) $request->user()->id) {
             return redirect()->route('seguimientos_finalizados')
                 ->with('error', 'No se encontraron los certificados renderizados del lote. Vuelva a preparar la emisión.');
+        }
+
+        if (count($planRenderizado['documentos'] ?? []) > self::MAX_CERTIFICADOS_POR_LOTE) {
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'Puede emitir hasta '.self::MAX_CERTIFICADOS_POR_LOTE.' certificados por lote.');
         }
 
         [$seguimientos, $errores] = $this->tramitesSeleccionadosParaEmisionLote($datos['seguimientos']);
