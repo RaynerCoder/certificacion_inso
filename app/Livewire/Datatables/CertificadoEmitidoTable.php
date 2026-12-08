@@ -349,10 +349,19 @@ class CertificadoEmitidoTable extends DataTableComponent
                 ->searchable()
                 ->sortable(function (Builder $consulta, string $direccion) {
                     $direccion = $direccion === 'asc' ? 'asc' : 'desc';
+                    $numero = 'certificados_emitidos.numero_certificado';
+                    $guiones = "LENGTH($numero) - LENGTH(REPLACE($numero, '-', ''))";
+                    $prefijo = "CASE WHEN ($guiones) >= 3 THEN LEFT($numero, LENGTH($numero) - LENGTH(SUBSTRING_INDEX($numero, '-', -3)) - 1) ELSE '' END";
+                    $anio = "CAST(SUBSTRING_INDEX(SUBSTRING_INDEX($numero, '-', -2), '-', 1) AS UNSIGNED)";
+                    $mes = "CAST(SUBSTRING_INDEX(SUBSTRING_INDEX($numero, '-', -3), '-', 1) AS UNSIGNED)";
+                    $correlativo = "CAST(SUBSTRING_INDEX($numero, '-', -1) AS UNSIGNED)";
 
-                    // Al elegir el número, reemplaza la fecha predeterminada.
+                    // Ordena los segmentos numéricos como números, no como texto.
                     return $consulta->reorder()
-                        ->orderBy('certificados_emitidos.numero_certificado', $direccion)
+                        ->orderByRaw("$prefijo $direccion")
+                        ->orderByRaw("$anio $direccion")
+                        ->orderByRaw("$mes $direccion")
+                        ->orderByRaw("$correlativo $direccion")
                         ->orderBy('certificados_emitidos.id', $direccion);
                 }),
 
