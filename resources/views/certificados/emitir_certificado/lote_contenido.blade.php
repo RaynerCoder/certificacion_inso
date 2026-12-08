@@ -67,7 +67,7 @@
                     </label>
 
                     <div class="overflow-x-auto rounded-lg border border-slate-200">
-                        <table class="min-w-full divide-y divide-slate-200 text-sm">
+                        <table class="min-w-full divide-y divide-slate-200 text-xs">
                             <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                                 <tr>
                                     <th class="px-3 py-2.5 font-bold">Trámite</th>
