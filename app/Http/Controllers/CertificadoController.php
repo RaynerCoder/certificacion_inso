@@ -1081,7 +1081,6 @@ class CertificadoController extends Controller
                     'numero_certificado' => $numero,
                     'requiere_qr' => $this->usaQrVerificacion($tramite, $plantilla),
                     'url_render' => route('certificados_emitir', $parametrosRuta),
-                    'renderizado' => false,
                 ];
             }
         }
@@ -1168,9 +1167,19 @@ class CertificadoController extends Controller
             return response()->json(['message' => 'No se pudo guardar temporalmente un certificado del lote.'], 500);
         }
 
-        $plan['documentos'][$indice]['renderizado'] = true;
-        $plan['documentos'][$indice]['codigo_verificacion'] = $codigoVerificacion;
-        session()->put($claveSesion, $plan);
+        // Guarda estado y QR junto al render para que el lote no dependa de
+        // que la sesión conserve cada actualización durante las 20 cargas.
+        $rutaMetadatos = $this->rutaMetadatosRenderizadoEmisionLote(
+            (int) $request->user()->id,
+            $token,
+            $indice
+        );
+        $metadatos = json_encode(['codigo_verificacion' => $codigoVerificacion], JSON_THROW_ON_ERROR);
+        if (! Storage::disk('local')->put($rutaMetadatos, $metadatos)) {
+            Storage::disk('local')->delete($rutaTemporal);
+
+            return response()->json(['message' => 'No se pudo guardar la confirmación temporal de un certificado del lote.'], 500);
+        }
 
         return response()->json(['guardado' => true]);
     }
@@ -1192,6 +1201,12 @@ class CertificadoController extends Controller
     private function rutaRenderizadoEmisionLote(int $idUsuario, string $token, int $indice): string
     {
         return 'certificados-lotes-temporales/'.$idUsuario.'/'.$token.'/'.$indice.'.txt';
+    }
+
+    /** Ubica el estado temporal y el QR del render en el mismo directorio privado. */
+    private function rutaMetadatosRenderizadoEmisionLote(int $idUsuario, string $token, int $indice): string
+    {
+        return 'certificados-lotes-temporales/'.$idUsuario.'/'.$token.'/'.$indice.'.json';
     }
 
     private function limpiarRenderizadosEmisionLote(int $idUsuario, string $token): void
@@ -1255,18 +1270,59 @@ class CertificadoController extends Controller
             ->sort()
             ->values()
             ->all();
-        $rendersCompletos = collect($planRenderizado['documentos'] ?? [])->every(
-            fn ($documento) => (bool) ($documento['renderizado'] ?? false)
-        );
-
         if ($idsSeguimientosNormalizados !== $idsSeguimientosPlanificados
-            || $idsPlantillas !== $plantillasPlanificadas
-            || ! $rendersCompletos
-            || count($planRenderizado['documentos'] ?? []) === 0) {
+            || $idsPlantillas !== $plantillasPlanificadas) {
             $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
 
             return redirect()->route('seguimientos_finalizados')
-                ->with('error', 'La selección o los documentos renderizados cambiaron. Vuelva a preparar la emisión por lote.');
+                ->with('error', 'La selección o las plantillas cambiaron. Vuelva a preparar la emisión por lote.');
+        }
+
+        // Verifica los archivos persistidos y carga los QR antes de iniciar la transacción.
+        $documentosPlanificados = collect($planRenderizado['documentos'] ?? [])->values();
+        if ($documentosPlanificados->isEmpty()) {
+            $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+
+            return redirect()->route('seguimientos_finalizados')
+                ->with('error', 'No se encontraron certificados preparados para emitir. Vuelva a preparar el lote.');
+        }
+
+        $metadatosRenderizadosPorIndice = [];
+        foreach ($documentosPlanificados as $indice => $documentoPlanificado) {
+            $rutaRender = $this->rutaRenderizadoEmisionLote(
+                (int) $request->user()->id,
+                $tokenRenderizado,
+                (int) $indice
+            );
+            $rutaMetadatos = $this->rutaMetadatosRenderizadoEmisionLote(
+                (int) $request->user()->id,
+                $tokenRenderizado,
+                (int) $indice
+            );
+
+            if (! is_array($documentoPlanificado)
+                || ! Storage::disk('local')->exists($rutaRender)
+                || ! Storage::disk('local')->exists($rutaMetadatos)) {
+                $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+                $numero = is_array($documentoPlanificado)
+                    ? ($documentoPlanificado['numero_certificado'] ?? 'del lote')
+                    : 'del lote';
+
+                return redirect()->route('seguimientos_finalizados')
+                    ->with('error', 'No se guardó el diseño de '.$numero.'. Vuelva a preparar la emisión por lote.');
+            }
+
+            $metadatos = json_decode(Storage::disk('local')->get($rutaMetadatos), true);
+            if (! is_array($metadatos)
+                || (($documentoPlanificado['requiere_qr'] ?? false)
+                    && blank($metadatos['codigo_verificacion'] ?? null))) {
+                $this->limpiarRenderizadosEmisionLote((int) $request->user()->id, $tokenRenderizado);
+
+                return redirect()->route('seguimientos_finalizados')
+                    ->with('error', 'No se guardó correctamente el código QR de '.$documentoPlanificado['numero_certificado'].'. Vuelva a preparar el lote.');
+            }
+
+            $metadatosRenderizadosPorIndice[$indice] = $metadatos;
         }
 
         // Comprueba plantillas y QR antes de abrir la transacción para que un
@@ -1310,6 +1366,7 @@ class CertificadoController extends Controller
                 $seguimientos,
                 $idsPlantillas,
                 $planRenderizado,
+                $metadatosRenderizadosPorIndice,
                 $tokenRenderizado,
                 $request,
                 &$archivosGenerados,
@@ -1401,8 +1458,9 @@ class CertificadoController extends Controller
                             ]);
                         }
 
+                        $metadatosRenderizado = $metadatosRenderizadosPorIndice[$indiceDocumento] ?? [];
                         $codigoQr = $qrHabilitado
-                            ? ($documentoRenderizado['codigo_verificacion'] ?? null)
+                            ? ($metadatosRenderizado['codigo_verificacion'] ?? null)
                             : null;
                         if ($qrHabilitado && (blank($codigoQr) || CertificadoEmitido::withTrashed()
                             ->where('codigo_verificacion', $codigoQr)
