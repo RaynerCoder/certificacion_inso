@@ -65,7 +65,7 @@ return [
             'titular_destinatario' => env('OPENBCB_QR_TITULAR_DESTINATARIO'),
             'ci_nit_destinatario' => env('OPENBCB_QR_CI_NIT_DESTINATARIO'),
             'eif' => env('OPENBCB_QR_EIF'),
-            'cuenta_destino' => env('OPENBCB_QR_CUENTA_DESTINO'),
+            'cta_destino' => env('OPENBCB_QR_CTA_DESTINO'),
             'cod_moneda' => env('OPENBCB_QR_COD_MONEDA', 'BOB'),
             'codigo_servicio' => env('OPENBCB_QR_CODIGO_SERVICIO', '0'),
         ],

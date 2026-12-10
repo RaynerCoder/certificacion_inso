@@ -490,12 +490,8 @@ Route::get('/seguimientos/registrados-por-mi', [SeguimientoController::class, 'i
 Route::get('/seguimientos/todos', [SeguimientoController::class, 'index'])->name('seguimientos_todos')->middleware('permiso:seguimientos_tramite.consulta_general');
 Route::get('/seguimientos/finalizados', [SeguimientoController::class, 'index'])->name('seguimientos_finalizados')->middleware('permiso:seguimientos_tramite.consulta_general');
 Route::get('/seguimientos/create', [SeguimientoController::class, 'create'])->name('seguimientos_create')->middleware('permiso:seguimientos_tramite.iniciar');
-Route::post('/seguimientos', [SeguimientoController::class, 'store'])
-    ->name('seguimientos_store')
-    ->middleware(['permiso:seguimientos_tramite.iniciar', 'throttle:10,1']);
-Route::post('/seguimientos/carga-lote', [SeguimientoController::class, 'importarTramitesLote'])
-    ->name('seguimientos_lote_store')
-    ->middleware(['permiso:seguimientos_tramite.iniciar', 'permiso:seguimientos_tramite.gestionar', 'throttle:3,1']);
+Route::post('/seguimientos', [SeguimientoController::class, 'store'])->name('seguimientos_store')->middleware(['permiso:seguimientos_tramite.iniciar', 'throttle:10,1']);
+Route::post('/seguimientos/carga-lote', [SeguimientoController::class, 'importarTramitesLote'])->name('seguimientos_lote_store')->middleware(['permiso:seguimientos_tramite.iniciar', 'permiso:seguimientos_tramite.gestionar', 'throttle:3,1']);
 Route::get('/seguimientos/{seguimiento}/historial', [SeguimientoController::class, 'historial'])->name('seguimientos_tramite_historial')->middleware('permiso:seguimientos_tramite.historial');
 Route::post('/seguimientos/{seguimiento}/asignar-tecnico', [SeguimientoController::class, 'asignarTecnico'])->name('seguimientos_asignar_tecnico')->middleware('permiso:seguimientos_tramite.gestionar');
 Route::post('/seguimientos/{seguimiento}/derivar-tecnico', [SeguimientoController::class, 'derivarTecnico'])->name('seguimientos_derivar_tecnico')->middleware('permiso:seguimientos_tramite.gestionar');
@@ -541,17 +537,13 @@ Route::put('/pagos/{pago}', [PagoController::class, 'update'])->name('pagos_upda
 Route::delete('/pagos/{pago}', [PagoController::class, 'destroy'])->name('pagos_destroy');
 Route::get('/pagos/{pago}', [PagoController::class, 'show'])->name('pagos_show')->middleware('permiso:pagos.ver,pagos.validar');
 // Genera un QR de OpenBCB para un pago registrado.
-Route::post('/pagos/{pago}/openbcb/generar-qr',[OpenBcbPagoController::class, 'generarQr'])
-   ->name('pagos_openbcb_generar_qr');
+Route::post('/pagos/{pago}/openbcb/generar-qr',[OpenBcbPagoController::class, 'generarQr'])->name('pagos_openbcb_generar_qr');
 // Consulta OpenBCB y guarda o actualiza las operaciones encontradas para el QR.
-Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar',[OpenBcbPagoController::class, 'consultarQr'])
-   ->name('pagos_openbcb_consultar_qr');
+Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar',[OpenBcbPagoController::class, 'consultarQr'])->name('pagos_openbcb_consultar_qr');
 // Abre el detalle del pago para un trámite que requiere evidencia PAGO.
-Route::get('/pagos/openbcb/tramites/{certificado}',[OpenBcbPagoController::class, 'mostrarPago'])
-   ->name('pagos_openbcb_mostrar_pago');
+Route::get('/pagos/openbcb/tramites/{certificado}',[OpenBcbPagoController::class, 'mostrarPago'])->name('pagos_openbcb_mostrar_pago');
 // Entrega la imagen del QR después de verificar que pertenece al usuario.
-Route::get('/pagos/openbcb/{pagoOpenBcb}/imagen-qr',[OpenBcbPagoController::class, 'mostrarImagenQr'])
-   ->name('pagos_openbcb_mostrar_imagen_qr');
+Route::get('/pagos/openbcb/{pagoOpenBcb}/imagen-qr',[OpenBcbPagoController::class, 'mostrarImagenQr'])->name('pagos_openbcb_mostrar_imagen_qr');
 
 
 

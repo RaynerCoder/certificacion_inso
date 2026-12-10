@@ -49,15 +49,14 @@ class TestOpenBcbQr extends Command
                 'titularDestinatario' => config('services.openbcb.qr.titular_destinatario'),
                 'ciNitDestinatario' => config('services.openbcb.qr.ci_nit_destinatario'),
                 'eif' => config('services.openbcb.qr.eif'),
-                'cuentaDestino' => config('services.openbcb.qr.cuenta_destino'),
+                'cuentaDestino' => config('services.openbcb.qr.cta_destino'),
+                
 
-                /*
-                 * Si no vas a dividir el pago entre varias cuentas,
-                 * se manda como objeto vacío.
-                 */
+                //Si no vas a dividir el pago entre varias cuentas,se manda como objeto vacío.
                 //'cuentaDestinoDistribucion' => new \stdClass(),
+                // Asigna todo el importe a la CTA seleccionada, como indica la guía.
                 'cuentaDestinoDistribucion' => [
-                    config('services.openbcb.qr.cuenta_destino') => $importe,
+                    config('services.openbcb.qr.cta_destino') => $importe,
                 ],
 
                 'codMoneda' => config('services.openbcb.qr.cod_moneda', 'BOB'),
@@ -102,6 +101,39 @@ class TestOpenBcbQr extends Command
             $this->info('Generando QR de prueba en OpenBCB...');
 
             $respuesta = $openBcbService->generarQr($datos);
+
+            // Convierte la respuesta completa de OpenBCB a JSON para guardarla.
+            $jsonRespuesta = json_encode($respuesta, $jsonOptions);
+
+            if ($jsonRespuesta === false) {
+                throw new \RuntimeException('No se pudo convertir la respuesta de OpenBCB a JSON.');
+            }
+
+            // Guarda el JSON de prueba en una carpeta del Escritorio, fuera del proyecto.
+            $perfilUsuario = getenv('USERPROFILE');
+
+            if ($perfilUsuario === false || $perfilUsuario === '') {
+                throw new \RuntimeException('No se encontró la carpeta del usuario para guardar el JSON en el Escritorio.');
+            }
+
+            $carpetaRespuestas = $perfilUsuario
+                . DIRECTORY_SEPARATOR . 'Desktop'
+                . DIRECTORY_SEPARATOR . 'OpenBCB-pruebas';
+
+            if (! is_dir($carpetaRespuestas)
+                && ! @mkdir($carpetaRespuestas, 0775, true)
+                && ! is_dir($carpetaRespuestas)) {
+                throw new \RuntimeException('No se pudo crear la carpeta OpenBCB-pruebas en el Escritorio.');
+            }
+
+            $archivoRespuesta = $carpetaRespuestas
+                . DIRECTORY_SEPARATOR . 'qr-' . now()->format('Ymd_His_u') . '.json';
+
+            if (file_put_contents($archivoRespuesta, $jsonRespuesta) === false) {
+                throw new \RuntimeException('No se pudo guardar el JSON de respuesta en el Escritorio.');
+            }
+
+            $this->info('Respuesta guardada en: ' . $archivoRespuesta);
 
             $this->newLine();
             $this->info('Respuesta de OpenBCB:');

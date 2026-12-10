@@ -28,7 +28,6 @@ class OpenBcbPagoController extends Controller
     public function __construct(
         private OpenBcbGateway $openBcbGateway, 
         private GestionTramitadoresService $gestionTramitadores) {
-
     }
 
 
@@ -37,11 +36,10 @@ class OpenBcbPagoController extends Controller
     public function mostrarPago(Request $solicitud, Certificado $certificado)
     {
         // Comprobamos que el usuario tenga permiso para consultar este trámite.
-        $puedeConsultarTramite = $this->gestionTramitadores
-            ->usuarioPuedeConsultarTramite(
-                $solicitud->user(),
-                $certificado
-            );
+        $puedeConsultarTramite = $this->gestionTramitadores->usuarioPuedeConsultarTramite(
+            $solicitud->user(),
+            $certificado
+        );
 
         if (!$puedeConsultarTramite) {
             abort(403, 'No tiene permiso para consultar el pago de este trámite.');
@@ -63,19 +61,14 @@ class OpenBcbPagoController extends Controller
         ]);
 
         // Busca el pago QR más reciente relacionado con este trámite.
-        $pago = $certificado->pagos
-            ->where('tipo_pago', 'QR')
-            ->sortByDesc('id')
-            ->first();
+        $pago = $certificado->pagos->where('tipo_pago', 'QR')->sortByDesc('id')->first();
 
         if (! $pago) {
             abort(404, 'Este trámite no tiene un pago QR registrado.');
         }
 
         // Recupera el último QR para no generar otro innecesariamente.
-        $ultimoQrOpenBcb = $pago->codigosQrOpenBcb
-            ->sortByDesc('id')
-            ->first();
+        $ultimoQrOpenBcb = $pago->codigosQrOpenBcb->sortByDesc('id')->first();
 
         $datosVistaPago = [
             'certificado' => $certificado,
@@ -161,12 +154,13 @@ class OpenBcbPagoController extends Controller
             // Código financiero asignado a la institución
             'eif' => config('services.openbcb.qr.eif'),
 
-            // Cuenta donde se recibirá el dinero
-            'cuentaDestino' => config('services.openbcb.qr.cuenta_destino'),
+            // Identifica la cuenta receptora mediante la CTA registrada en OpenBCB.
+            'cuentaDestino' => config('services.openbcb.qr.cta_destino'),
 
-            // No se dividirá el pago entre varias cuentas
-            // Este valor debe confirmarse con BCB antes del modo real
-            'cuentaDestinoDistribucion' => new \stdClass(),
+            // Asigna el importe del pago a la CTA seleccionada.
+            'cuentaDestinoDistribucion' => [
+                config('services.openbcb.qr.cta_destino') => (float) $pago->monto,
+            ],
 
             // Moneda del pago: BOB significa bolivianos
             'codMoneda' => config('services.openbcb.qr.cod_moneda', 'BOB'),
@@ -192,7 +186,7 @@ class OpenBcbPagoController extends Controller
             ],
         ];
 
-        // El Gateway utiliza el simulador porque OPENBCB_MODE está en mock.
+        // Recibe el resultado de la solicitud: en modo real viene de OpenBCB y contiene los datos del QR; en modo mock viene del simulador.
         $respuesta = $this->openBcbGateway->generarQr($datosParaGenerarQr);
 
         // No se guarda información cuando OpenBCB informa que la operación falló.

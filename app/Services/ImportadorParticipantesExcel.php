@@ -33,6 +33,10 @@ class ImportadorParticipantesExcel
         'complemento' => 'complemento',
         'expedido' => 'expedido',
         'nombres' => 'nombres',
+        'tituloprofesional' => 'titulo_abreviado',
+        'tituloprofesionalabreviado' => 'titulo_abreviado',
+        'tituloprofesionalsrdretc' => 'titulo_abreviado',
+        'tituloabreviado' => 'titulo_abreviado',
         'apellidopaterno' => 'apellido_paterno',
         'apellidomaterno' => 'apellido_materno',
         'genero' => 'genero',
@@ -44,10 +48,10 @@ class ImportadorParticipantesExcel
     ];
 
     private const ENCABEZADOS_TRAMITE = [
-        13 => 'id_tipo_certificado',
-        14 => 'asistencia_verificada',
-        15 => 'nota',
-        16 => 'descripcion_final',
+        14 => 'id_tipo_certificado',
+        15 => 'asistencia_verificada',
+        16 => 'nota',
+        17 => 'descripcion_final',
     ];
 
     /**
@@ -168,6 +172,7 @@ class ImportadorParticipantesExcel
                 $complemento = $this->texto($valores['complemento'] ?? null);
                 $expedidoTexto = $this->texto($valores['expedido'] ?? null);
                 $nombres = $this->texto($valores['nombres'] ?? null);
+                $tituloAbreviado = $this->texto($valores['titulo_abreviado'] ?? null);
                 $apellidoPaterno = $this->texto($valores['apellido_paterno'] ?? null);
                 $apellidoMaterno = $this->texto($valores['apellido_materno'] ?? null);
                 $generoTexto = $this->texto($valores['genero'] ?? null);
@@ -185,6 +190,7 @@ class ImportadorParticipantesExcel
 
                 $this->validarLongitud($errores, $numeroFila, 'complemento', $complemento, 10);
                 $this->validarLongitud($errores, $numeroFila, 'expedido', $expedidoTexto, 10);
+                $this->validarLongitud($errores, $numeroFila, 'titulo_abreviado', $tituloAbreviado, 30);
                 $this->validarLongitud($errores, $numeroFila, 'apellido_materno', $apellidoMaterno, 100);
 
                 if ($correo !== '' && filter_var($correo, FILTER_VALIDATE_EMAIL) === false) {
@@ -301,6 +307,7 @@ class ImportadorParticipantesExcel
                         'complemento' => $complemento !== '' ? $complemento : null,
                         'expedido' => $expedido,
                         'nombres' => $nombres,
+                        'titulo_abreviado' => $tituloAbreviado !== '' ? $tituloAbreviado : null,
                         'apellido_paterno' => $apellidoPaterno,
                         'apellido_materno' => $apellidoMaterno !== '' ? $apellidoMaterno : null,
                         'genero' => $genero,
@@ -349,6 +356,7 @@ class ImportadorParticipantesExcel
                         'complemento' => $fila['complemento'],
                         'expedido' => $fila['expedido'],
                         'nombres' => $fila['nombres'],
+                        'titulo_abreviado' => $fila['titulo_abreviado'],
                         'apellido_paterno' => $fila['apellido_paterno'],
                         'apellido_materno' => $fila['apellido_materno'],
                         'apellido_casado' => null,
@@ -433,7 +441,7 @@ class ImportadorParticipantesExcel
 
             $celdas = $fila['celdas'] ?? [];
             $tieneContenido = false;
-            for ($columna = 2; $columna <= 16; $columna++) {
+            for ($columna = 2; $columna <= 17; $columna++) {
                 $valor = trim((string) ($celdas[$columna] ?? ''));
                 // El país es opcional para esta carga y no debe convertir el ejemplo en una fila de trámite.
                 if ($columna === 10) {
@@ -446,7 +454,7 @@ class ImportadorParticipantesExcel
             }
 
             foreach ($celdas as $columna => $valor) {
-                if (($columna < 2 || $columna > 16) && trim((string) $valor) !== '') {
+                if (($columna < 2 || $columna > 17) && trim((string) $valor) !== '') {
                     $errores[] = [
                         'fila' => $numeroFila,
                         'campo' => 'Excel',
@@ -457,7 +465,7 @@ class ImportadorParticipantesExcel
             }
 
             foreach (($fila['formulas'] ?? []) as $columna => $_) {
-                if ($columna < 2 || $columna > 16) {
+                if ($columna < 2 || $columna > 17) {
                     $errores[] = [
                         'fila' => $numeroFila,
                         'campo' => 'Excel',
@@ -472,7 +480,7 @@ class ImportadorParticipantesExcel
             }
 
             foreach (($fila['formulas'] ?? []) as $columna => $_) {
-                if ($columna >= 2 && $columna <= 16) {
+                if ($columna >= 2 && $columna <= 17) {
                     $errores[] = [
                         'fila' => $numeroFila,
                         'campo' => 'Excel',
@@ -483,10 +491,10 @@ class ImportadorParticipantesExcel
 
             $ci = trim((string) ($celdas[2] ?? ''));
             $complemento = trim((string) ($celdas[3] ?? ''));
-            $idTipoTexto = trim((string) ($celdas[13] ?? ''));
-            $asistenciaTexto = trim((string) ($celdas[14] ?? ''));
-            $notaTexto = trim((string) ($celdas[15] ?? ''));
-            $descripcion = trim((string) ($celdas[16] ?? ''));
+            $idTipoTexto = trim((string) ($celdas[14] ?? ''));
+            $asistenciaTexto = trim((string) ($celdas[15] ?? ''));
+            $notaTexto = trim((string) ($celdas[16] ?? ''));
+            $descripcion = trim((string) ($celdas[17] ?? ''));
             $idTipo = filter_var($idTipoTexto, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $asistenciaNormalizada = $this->normalizarEncabezado($asistenciaTexto);
             $asistencia = match ($asistenciaNormalizada) {
@@ -831,7 +839,7 @@ class ImportadorParticipantesExcel
             $camposEncontrados[$campo] = false;
         }
 
-        for ($columna = 2; $columna <= 12; $columna++) {
+        for ($columna = 2; $columna <= 13; $columna++) {
             $valor = $fila['celdas'][$columna] ?? '';
             $clave = $this->normalizarEncabezado($valor);
 
@@ -840,7 +848,7 @@ class ImportadorParticipantesExcel
                     $errores,
                     self::FILA_ENCABEZADOS,
                     'Encabezados',
-                    'Falta o no coincide un encabezado de la plantilla. Descarga la plantilla y conserva sus 11 encabezados.'
+                    'Falta o no coincide un encabezado de la plantilla. Descarga la plantilla y conserva sus 12 encabezados.'
                 );
                 return [];
             }
@@ -860,7 +868,7 @@ class ImportadorParticipantesExcel
                 $errores,
                 self::FILA_ENCABEZADOS,
                 'Encabezados',
-                'Falta uno o más encabezados. Descarga la plantilla y conserva sus 11 encabezados.'
+                'Falta uno o más encabezados. Descarga la plantilla y conserva sus 12 encabezados.'
             );
         }
 
@@ -896,7 +904,7 @@ class ImportadorParticipantesExcel
             }
 
             foreach ($fila['celdas'] as $columna => $valor) {
-                if (($columna < 2 || $columna > 16) && trim($valor) !== '') {
+                if (($columna < 2 || $columna > 17) && trim($valor) !== '') {
                     $this->agregarError(
                         $errores,
                         $numeroFila,
@@ -1110,6 +1118,7 @@ class ImportadorParticipantesExcel
             'complemento' => 'Complemento',
             'expedido' => 'Expedido',
             'nombres' => 'Nombres *',
+            'titulo_abreviado' => 'Título profesional',
             'apellido_paterno' => 'Apellido paterno *',
             'apellido_materno' => 'Apellido materno',
             'genero' => 'Género *',

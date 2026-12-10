@@ -907,4 +907,225 @@
             font-size: 11px;
         }
     }
+
+    /*
+        Sección visual del formulario de despacho aduanero.
+        Las clases llevan el prefijo despacho- para aislar estos estilos del resto de trámites.
+    */
+    .despacho-formulario[hidden] {
+        display: none !important;
+    }
+
+    .despacho-formulario-head {
+        background: linear-gradient(90deg, #f0fdfa, #ffffff);
+    }
+
+    .despacho-formulario-body {
+        display: grid;
+        gap: 20px;
+    }
+
+    .despacho-seccion {
+        display: grid;
+        gap: 14px;
+    }
+
+    .despacho-seccion + .despacho-seccion {
+        padding-top: 18px;
+        border-top: 1px solid #e2e8f0;
+    }
+
+    .despacho-seccion-titulo {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .despacho-numero {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        background: #e7f7f2;
+        color: #078b83;
+        font-size: 13px;
+        font-weight: 800;
+    }
+
+    .despacho-seccion-titulo h3 {
+        margin: 0;
+        color: #0f172a;
+        font-size: 15px;
+        font-weight: 800;
+    }
+
+    .despacho-seccion-titulo p {
+        margin: 3px 0 0;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.45;
+    }
+
+    .despacho-grid {
+        display: grid;
+        gap: 12px 14px;
+    }
+
+    .despacho-grid-factura {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .despacho-grid-producto {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+
+    .despacho-campo {
+        display: grid;
+        min-width: 0;
+        gap: 5px;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .despacho-campo-producto,
+    .despacho-campo-presentacion {
+        grid-column: span 6;
+    }
+
+    .despacho-campo-lote,
+    .despacho-campo-cantidad,
+    .despacho-campo-unidad {
+        grid-column: span 4;
+    }
+
+    .despacho-campo input,
+    .despacho-campo select {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: 40px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 8px 10px;
+        color: #0f172a;
+        font: inherit;
+        font-weight: 400;
+    }
+
+    .despacho-campo input:focus,
+    .despacho-campo select:focus {
+        border-color: #059669;
+        outline: 0;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, .12);
+    }
+
+    .despacho-lista-lineas {
+        display: grid;
+        gap: 12px;
+    }
+
+    .despacho-linea {
+        display: grid;
+        gap: 14px;
+        padding: 14px;
+        border: 1px solid #d6e2ee;
+        border-radius: 10px;
+        background: #fbfcfe;
+    }
+
+    .despacho-linea-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: -14px -14px 0;
+        padding: 11px 14px;
+        border-radius: 10px 10px 0 0;
+        background: #f0f5fb;
+    }
+
+    .despacho-linea-head h4 {
+        margin: 0;
+        color: #102a43;
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+    }
+
+    .despacho-quitar-linea {
+        flex: 0 0 auto;
+        border: 0;
+        background: transparent;
+        color: #b54747;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .despacho-quitar-linea[hidden] {
+        display: none !important;
+    }
+
+    .despacho-datos-registro {
+        display: grid;
+        gap: 3px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #f1f5f9;
+        color: #64748b;
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .despacho-datos-registro strong {
+        color: #334155;
+        font-size: 11px;
+    }
+
+    .despacho-agregar-linea {
+        display: flex;
+        min-height: 42px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px dashed #0a9a87;
+        border-radius: 8px;
+        background: #f4fcf9;
+        color: #087b6c;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .despacho-agregar-linea:hover {
+        border-color: #047857;
+        background: #e8f8f2;
+    }
+
+    .despacho-ayuda-lineas {
+        margin: -8px 0 0;
+        color: #64748b;
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    @media (max-width: 720px) {
+        .despacho-grid-factura {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .despacho-campo-producto,
+        .despacho-campo-presentacion,
+        .despacho-campo-lote,
+        .despacho-campo-cantidad,
+        .despacho-campo-unidad {
+            grid-column: span 12;
+        }
+    }
 </style>

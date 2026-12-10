@@ -238,6 +238,9 @@
         </div>
     </section>
 
+    {{-- Vista visual temporal para el tipo de trámite usado en pruebas. --}}
+    @include('seguimientos_certificados.nuevo_tramite.certificado_despacho_aduanero_plaguicidas')
+
     {{-- REQUISITOS: se guardan como pendientes hasta que el funcionario los revise. --}}
     <section class="tramite-persona-card">
         <div class="tramite-persona-head is-documents">

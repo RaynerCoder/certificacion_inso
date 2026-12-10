@@ -21,6 +21,10 @@
         const selectorTramitador = document.querySelector('[data-tramite-select="tramitador"]');
         const selectorTipoCertificado = document.querySelector('[data-tramite-select="tipo-certificado"]');
         const contenedorRequisitos = document.getElementById('contenedorDocumentosTramite');
+        const seccionFormularioPrueba = document.getElementById('seccionFormularioPrueba');
+        const listaLineasDespacho = document.getElementById('listaLineasDespacho');
+        const plantillaLineaDespacho = document.getElementById('plantillaLineaDespacho');
+        const botonAgregarLineaDespacho = document.querySelector('[data-agregar-linea-despacho]');
         const progresoTexto = document.getElementById('requisitosProgresoTexto');
         const progresoBarra = document.getElementById('requisitosProgresoBar');
         const progresoControl = progresoBarra?.closest('[role="progressbar"]');
@@ -28,6 +32,62 @@
         const resumenDocumentosTexto = document.getElementById('resumenDocumentosTexto');
         const resumenDocumentosBarra = document.getElementById('resumenDocumentosBarra');
         let idBeneficiarioAnterior = '';
+
+        // Muestra el diseño temporal solo al seleccionar el tipo "Formulario prueba".
+        function actualizarVisibilidadFormularioPrueba() {
+            const nombreTipo = tipoSelect?.selectedOptions?.[0]?.textContent || '';
+            const nombreNormalizado = nombreTipo
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .trim()
+                .toLocaleLowerCase('es');
+
+            if (seccionFormularioPrueba) {
+                seccionFormularioPrueba.hidden = !nombreNormalizado.includes('formulario prueba');
+            }
+        }
+
+        // Renumera los grupos repetidos y oculta "Quitar" cuando solo queda una línea.
+        function actualizarLineasDespacho() {
+            const lineas = Array.from(listaLineasDespacho?.querySelectorAll('[data-linea-producto]') || []);
+
+            lineas.forEach((linea, indice) => {
+                const titulo = linea.querySelector('[data-titulo-linea]');
+                const botonQuitar = linea.querySelector('[data-quitar-linea]');
+
+                if (titulo) {
+                    titulo.textContent = `Línea ${indice + 1} · Producto + presentación + lote`;
+                }
+
+                if (botonQuitar) {
+                    botonQuitar.hidden = lineas.length === 1;
+                }
+            });
+        }
+
+        // Agrega una fila visual completa; estos controles todavía no se envían al servidor.
+        botonAgregarLineaDespacho?.addEventListener('click', () => {
+            const nuevaLinea = plantillaLineaDespacho?.content?.firstElementChild?.cloneNode(true);
+
+            if (!nuevaLinea || !listaLineasDespacho) {
+                return;
+            }
+
+            listaLineasDespacho.appendChild(nuevaLinea);
+            actualizarLineasDespacho();
+            nuevaLinea.querySelector('select, input')?.focus();
+        });
+
+        // Permite quitar una línea agregada sin afectar las demás.
+        listaLineasDespacho?.addEventListener('click', (evento) => {
+            const botonQuitar = evento.target.closest('[data-quitar-linea]');
+            const linea = botonQuitar?.closest('[data-linea-producto]');
+
+            if (linea && listaLineasDespacho.querySelectorAll('[data-linea-producto]').length > 1) {
+                linea.remove();
+                actualizarLineasDespacho();
+            }
+        });
 
         // Botón principal del formulario.
         const botonRegistrarTramite = document.getElementById('botonRegistrarTramite');
@@ -1001,8 +1061,12 @@
         beneficiarioSelect?.addEventListener('change', () => {
             cargarTramitadoresDelBeneficiario();
             cargarTiposCertificadosDelBeneficiario();
+            actualizarVisibilidadFormularioPrueba();
         });
-        tipoSelect?.addEventListener('change', renderRequisitos);
+        tipoSelect?.addEventListener('change', () => {
+            renderRequisitos();
+            actualizarVisibilidadFormularioPrueba();
+        });
 
         // Estado inicial del formulario al abrir la pagina.
         setTimeout(() => {
@@ -1012,6 +1076,8 @@
             cargarTramitadoresDelBeneficiario();
             cargarTiposCertificadosDelBeneficiario();
             renderRequisitos();
+            actualizarVisibilidadFormularioPrueba();
+            actualizarLineasDespacho();
         }, 50);
     });
 </script>

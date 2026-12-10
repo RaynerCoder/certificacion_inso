@@ -18,7 +18,6 @@ class OpenBcbService
 
     public function __construct()
     {
-        
         // Leemos la configuración desde config/services.php.
         // Ese archivo toma los valores del .env.
         $this->baseUrl = rtrim((string) config('services.openbcb.base_url'), '/');
@@ -31,7 +30,6 @@ class OpenBcbService
             throw new RuntimeException('Falta OPENBCB_BASE_URL en el archivo .env.');
         }
     }
-
 
 
 
@@ -196,61 +194,37 @@ class OpenBcbService
 
 
 
-    /**
-     * Genera las cabeceras firmadas requeridas por OpenBCB:
-     *
-     * X-Entity-Id
-     * X-Date
-     * X-Digest
-     * X-Signature
-     */
+    //---------------------GENERA LAS CABECERAS FIRMADAS REQUERIDAS POR OPENBC---------------------
+    //X-Entity-Id, X-Date, X-Digest, X-Signature
     private function generarCabecerasFirmadas(string $metodo, string $url, string $bodyJson = ''): array
     {
         $this->validarCredenciales();
         $metodo = strtoupper($metodo);
 
-        /*
-         * 1. Fecha de la petición.
-         */
+        //1. Fecha de la petición.
         $xDate = $this->generarFechaGmt();
 
-        /*
-         * 2. Para GET se firma la ruta.
-         * Para POST/PUT/PATCH se firma el body JSON.
-         */
+        //2. Para GET se firma la ruta.Para POST/PUT/PATCH se firma el body JSON.
         if (in_array($metodo, ['POST', 'PUT', 'PATCH'], true)) {
             $digestInput = $bodyJson;
         } else {
             $digestInput = $this->obtenerRutaParaDigest($url);
         }
 
-        /*
-         * 3. Digest SHA-512 en Base64.
-         */
+        //3. Digest SHA-512 en Base64.
         $xDigest = $this->calcularDigest($digestInput);
 
-        /*
-         * 4. Signing string.
-         *
-         * El orden debe ser exactamente:
-         * x-date
-         * x-digest
-         * x-entity-id
-         *
-         * No debe tener salto de línea al final.
-         */
+        // 4. Signing string.
+        // El orden debe ser exactamente: x-date, x-digest y x-entity-id
+        // No debe tener salto de línea al final.
         $signingString = 'x-date: ' . $xDate . "\n" .
             'x-digest: ' . $xDigest . "\n" .
             'x-entity-id: ' . $this->entityId;
 
-        /*
-         * 5. Firma HMAC-SHA256.
-         */
+        //5. Firma HMAC-SHA256.
         $signature = $this->calcularHmac($signingString);
 
-        /*
-         * 6. Header final X-Signature.
-         */
+        //6. Header final X-Signature.
         $xSignature = 'keyid="' . $this->keyId . '", ' .
             'algorithm="HmacSHA256", ' .
             'headers="X-Date X-Digest X-Entity-Id", ' .
@@ -266,19 +240,12 @@ class OpenBcbService
 
 
 
-    /**
-     * Cliente HTTP base.
-     *
-     * Envía el token como:
-     * Authorization: Bearer TU_TOKEN
-     */
+    //Cliente HTTP base
+    //Authorization: Bearer TU_TOKEN
     private function clienteBase()
     {
         $this->validarCredenciales();
-
-        return Http::acceptJson()
-            ->asJson()
-            ->withToken($this->accessToken)
+        return Http::acceptJson()->asJson()->withToken($this->accessToken)
             ->connectTimeout(config('services.openbcb.connect_timeout', 10))
             ->timeout(config('services.openbcb.timeout', 30));
     }
@@ -379,10 +346,8 @@ class OpenBcbService
     {
         $endpoint = config('services.openbcb.endpoints.qr_crear');
 
-        if (!$endpoint) {
-            throw new RuntimeException(
-                'Falta OPENBCB_QR_CREAR_ENDPOINT en el archivo .env.'
-            );
+        if (!$endpoint) { 
+            throw new RuntimeException( 'Falta OPENBCB_QR_CREAR_ENDPOINT en el archivo .env.');
         }
 
         return $this->postFirmado($endpoint, $datos);  
@@ -413,9 +378,9 @@ class OpenBcbService
         return $this->getFirmado($endpoint);
     }
 
-    /**
-     * Oculta datos sensibles antes de guardarlos en logs.
-     */
+    
+     
+    // Oculta datos sensibles antes de guardarlos en logs.
     private function sanitizar(array $data): array
     {
         $camposSensibles = [

@@ -1,8 +1,10 @@
 <script>
-    (() => {
+    (function iniciarModuloPago() {
+        // Referencias al modal y al espacio donde se carga el contenido del pago.
         const modalPago = document.getElementById('modalPagoTramite');
         const contenidoModal = modalPago?.querySelector('[data-modal-pago-contenido]');
 
+        // Mensaje visible mientras se carga el detalle del pago.
         const contenidoCargando = `
             <div class="pago-modal-loading" role="status">
                 <span class="pago-spinner" aria-hidden="true"></span>
@@ -10,7 +12,11 @@
             </div>
         `;
 
-        const cargarContenidoModal = async (url, abrirModal = true) => {
+        // CARGAR EL CONTENIDO DEL PAGO
+
+        // Solicita la vista del pago al servidor y la presenta en el modal.
+        async function cargarContenidoModal(url, abrirModal = true) {
+            // Si no existe un modal en esta página, abre el pago como una página completa.
             if (!modalPago || !contenidoModal) {
                 window.location.href = url.replace(/[?&]modal=1/, '');
                 return;
@@ -18,6 +24,7 @@
 
             contenidoModal.innerHTML = contenidoCargando;
 
+            // Abre el modal solo cuando se pidió mostrarlo.
             if (abrirModal && !modalPago.open) {
                 modalPago.showModal();
             }
@@ -34,41 +41,57 @@
                     throw new Error('No se pudo cargar la información del pago.');
                 }
 
+                // Inserta el contenido recibido y conecta sus botones y contador.
                 contenidoModal.innerHTML = await respuesta.text();
                 inicializarContenidoPago(contenidoModal);
             } catch (error) {
+                // Muestra el error dentro del modal.
                 contenidoModal.innerHTML = `
                     <div class="pago-modal-loading is-error" role="alert">
                         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                         <strong>No se pudo abrir el pago</strong>
                         <p></p>
-                        <button type="button" class="pago-action" data-cerrar-modal-pago>Cerrar</button>
+                        <button type="button" class="pago-action" data-cerrar-modal-pago>
+                            Cerrar
+                        </button>
                     </div>
                 `;
+
+                // Inserta el mensaje como texto para evitar tratarlo como HTML.
                 contenidoModal.querySelector('p').textContent = error.message;
             }
-        };
+        }
 
-        const iniciarContador = (raiz) => {
-            const vencimientoQr = raiz.querySelector('[data-qr-vencimiento]');
-            const contadorQr = raiz.querySelector('[data-qr-contador]');
-            const botonNuevoQr = raiz.querySelector('[data-generar-nuevo-qr]');
+        // CONTADOR DEL VENCIMIENTO DEL QR
 
+        // Actualiza cada segundo el tiempo disponible para pagar con el QR.
+        function iniciarContador(contenedorvistapago) {
+            const vencimientoQr = contenedorvistapago.querySelector('[data-qr-vencimiento]');
+            const contadorQr = contenedorvistapago.querySelector('[data-qr-contador]');
+            const botonNuevoQr = contenedorvistapago.querySelector('[data-generar-nuevo-qr]');
+
+            // Si la vista no tiene fecha o contador, no hay nada que actualizar.
             if (!vencimientoQr || !contadorQr) {
                 return;
             }
 
-            const fechaVencimiento = new Date(vencimientoQr.dataset.qrVencimiento);
+            const fechaVencimiento = new Date(
+                vencimientoQr.dataset.qrVencimiento
+            );
 
-            const actualizarContadorQr = () => {
-                const milisegundosRestantes = fechaVencimiento.getTime() - Date.now();
+            // Calcula cuánto falta y muestra el resultado en la pantalla.
+            function actualizarContadorQr() {
+                const milisegundosRestantes =
+                    fechaVencimiento.getTime() - Date.now();
 
                 if (milisegundosRestantes <= 0) {
                     contadorQr.textContent = 'Código QR vencido';
 
+                    // Permite solicitar un reemplazo cuando el QR haya vencido.
                     if (botonNuevoQr) {
                         botonNuevoQr.disabled = false;
-                        botonNuevoQr.title = 'Generar un código QR para reemplazar el vencido';
+                        botonNuevoQr.title =
+                            'Generar un código QR para reemplazar el vencido';
                     }
 
                     return false;
@@ -79,41 +102,53 @@
                 const minutos = Math.floor((totalSegundos % 3600) / 60);
                 const segundos = totalSegundos % 60;
 
-                contadorQr.textContent = `${horas} h ${String(minutos).padStart(2, '0')} min ${String(segundos).padStart(2, '0')} s`;
+                contadorQr.textContent =
+                    `${horas} h ${String(minutos).padStart(2, '0')} min ${String(segundos).padStart(2, '0')} s`;
+
                 return true;
-            };
+            }
 
             actualizarContadorQr();
-            const intervaloQr = window.setInterval(() => {
-                if (!raiz.isConnected || !actualizarContadorQr()) {
+
+            // Detiene el contador si se cerró la vista o el QR venció.
+            const intervaloQr = window.setInterval(function () {
+                if (!contenedorvistapago.isConnected || !actualizarContadorQr()) {
                     window.clearInterval(intervaloQr);
                 }
             }, 1000);
-        };
+        }
 
-        const iniciarGeneracionQr = (raiz) => {
-            const botonGenerarQr = raiz.querySelector('[data-auto-generar-qr]');
-            const estadoGeneracion = raiz.querySelector('[data-qr-estado]');
+        // GENERACIÓN DEL PRIMER QR
 
+        // Prepara la generación inicial del QR cuando la vista lo solicita.
+        function iniciarGeneracionQr(contenedorvistapago) {
+            const botonGenerarQr = contenedorvistapago.querySelector('[data-auto-generar-qr]');
+            const estadoGeneracion = contenedorvistapago.querySelector('[data-qr-estado]');
+
+            // Ambos elementos deben existir para poder mostrar el resultado.
             if (!botonGenerarQr || !estadoGeneracion) {
                 return;
             }
 
             let generandoQr = false;
 
-            const mostrarErrorGeneracion = (mensaje) => {
+            // Muestra el error y habilita nuevamente el botón de reintento.
+            function mostrarErrorGeneracion(mensaje) {
                 estadoGeneracion.classList.add('is-error');
                 estadoGeneracion.innerHTML = `
                     <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                     <strong>No se pudo generar el QR</strong>
                     <p></p>
                 `;
+
                 estadoGeneracion.querySelector('p').textContent = mensaje;
                 botonGenerarQr.hidden = false;
                 botonGenerarQr.disabled = false;
-            };
+            }
 
-            const generarQr = async () => {
+            // Envía a Laravel la solicitud de generación del QR.
+            async function generarQr() {
+                // Evita enviar solicitudes duplicadas mientras una está en curso.
                 if (generandoQr) {
                     return;
                 }
@@ -134,10 +169,14 @@
                     const resultado = await respuesta.json();
 
                     if (!respuesta.ok || !resultado.finalizado) {
-                        throw new Error(resultado.mensaje || 'OpenBCB no respondió correctamente.');
+                        throw new Error(
+                            resultado.mensaje || 'OpenBCB no respondió correctamente.'
+                        );
                     }
 
-                    const contenidoPago = botonGenerarQr.closest('[data-contenido-pago]');
+                    // Recarga la vista para mostrar el QR guardado por el controlador.
+                    const contenidoPago =
+                        botonGenerarQr.closest('[data-contenido-pago]');
                     const urlModal = contenidoPago?.dataset.urlModal;
 
                     if (modalPago?.open && urlModal) {
@@ -147,22 +186,32 @@
                     }
                 } catch (error) {
                     generandoQr = false;
-                    mostrarErrorGeneracion(error.message || 'Intenta nuevamente en unos momentos.');
+
+                    mostrarErrorGeneracion(
+                        error.message || 'Intenta nuevamente en unos momentos.'
+                    );
                 }
-            };
+            }
 
+            // Permite volver a intentar si la generación anterior falla.
             botonGenerarQr.addEventListener('click', generarQr);
-            generarQr();
-        };
 
-        const iniciarNuevoQr = (raiz) => {
-            const botonNuevoQr = raiz.querySelector('[data-generar-nuevo-qr]');
+            // IMPORTANTE: genera automáticamente si la vista no tiene QR vigente.
+            generarQr();
+        }
+
+        // RENOVAR UN QR VENCIDO
+
+        // Solicita un QR nuevo cuando se pulsa el botón de renovación.
+        function iniciarNuevoQr(contenedorvistapago) {
+            const botonNuevoQr = contenedorvistapago.querySelector('[data-generar-nuevo-qr]');
 
             if (!botonNuevoQr) {
                 return;
             }
 
-            botonNuevoQr.addEventListener('click', async () => {
+            botonNuevoQr.addEventListener('click', async function () {
+                // No envía otra solicitud mientras el botón está bloqueado.
                 if (botonNuevoQr.disabled) {
                     return;
                 }
@@ -177,13 +226,18 @@
                             'Accept': 'application/json',
                         },
                     });
+
                     const resultado = await respuesta.json();
 
                     if (!respuesta.ok || !resultado.finalizado) {
-                        throw new Error(resultado.mensaje || 'No se pudo generar un nuevo código QR.');
+                        throw new Error(
+                            resultado.mensaje || 'No se pudo generar un nuevo código QR.'
+                        );
                     }
 
-                    const contenidoPago = botonNuevoQr.closest('[data-contenido-pago]');
+                    // Recarga el contenido para mostrar el QR nuevo.
+                    const contenidoPago =
+                        botonNuevoQr.closest('[data-contenido-pago]');
                     const urlModal = contenidoPago?.dataset.urlModal;
 
                     if (modalPago?.open && urlModal) {
@@ -204,19 +258,23 @@
                     }
                 }
             });
-        };
+        }
 
-        const iniciarCompartirQr = (raiz) => {
-            const botonCompartir = raiz.querySelector('[data-compartir-qr]');
+        // COMPARTIR O DESCARGAR LA IMAGEN DEL QR
+
+        // Comparte la imagen si el navegador lo permite; si no, la descarga.
+        function iniciarCompartirQr(contenedorvistapago) {
+            const botonCompartir = contenedorvistapago.querySelector('[data-compartir-qr]');
 
             if (!botonCompartir) {
                 return;
             }
 
-            botonCompartir.addEventListener('click', async () => {
+            botonCompartir.addEventListener('click', async function () {
                 botonCompartir.disabled = true;
 
                 try {
+                    // Obtiene la imagen desde la ruta protegida de Laravel.
                     const respuestaImagen = await fetch(botonCompartir.dataset.url);
 
                     if (!respuestaImagen.ok) {
@@ -230,16 +288,21 @@
                         { type: imagenQr.type || 'image/jpeg' }
                     );
 
-                    if (navigator.share && navigator.canShare?.({ files: [archivoQr] })) {
+                    // Usa el menú de compartir del dispositivo si está disponible.
+                    if (
+                        navigator.share &&
+                        navigator.canShare?.({ files: [archivoQr] })
+                    ) {
                         await navigator.share({
                             title: 'Código QR del trámite',
                             text: 'Código QR para realizar el pago del trámite.',
                             files: [archivoQr],
                         });
+
                         return;
                     }
 
-                    // En equipos sin menú para compartir, descarga la imagen como respaldo.
+                    // Si no se puede compartir, descarga la imagen como alternativa.
                     const enlaceDescarga = document.createElement('a');
                     enlaceDescarga.href = URL.createObjectURL(imagenQr);
                     enlaceDescarga.download = botonCompartir.dataset.nombre;
@@ -255,6 +318,7 @@
                         });
                     }
                 } catch (error) {
+                    // Cancelar el menú de compartir no se muestra como error.
                     if (error.name !== 'AbortError' && window.Swal) {
                         Swal.fire({
                             icon: 'error',
@@ -267,16 +331,22 @@
                     botonCompartir.disabled = false;
                 }
             });
-        };
+        }
 
-        const inicializarContenidoPago = (raiz) => {
-            iniciarContador(raiz);
-            iniciarGeneracionQr(raiz);
-            iniciarNuevoQr(raiz);
-            iniciarCompartirQr(raiz);
-        };
+        // INICIALIZAR LOS ELEMENTOS DE LA VISTA
 
-        document.addEventListener('click', (evento) => {
+        // Activa los métodos correspondientes a los botones presentes.
+        function inicializarContenidoPago(contenedorvistapago) {
+            iniciarContador(contenedorvistapago);
+            iniciarGeneracionQr(contenedorvistapago);
+            iniciarNuevoQr(contenedorvistapago);
+            iniciarCompartirQr(contenedorvistapago);
+        }
+
+        // ABRIR Y CERRAR EL MODAL
+
+        // Atiende los clics para abrir el pago o cerrar el modal.
+        document.addEventListener('click', function (evento) {
             const botonAbrir = evento.target.closest('[data-abrir-modal-pago]');
 
             if (botonAbrir) {
@@ -298,15 +368,24 @@
                 return;
             }
 
+            // Si no es un modal, regresa a la URL indicada por la vista.
             window.location.href = botonCerrar.dataset.urlRetorno;
         });
 
-        modalPago?.addEventListener('close', () => {
-            contenidoModal.innerHTML = '';
+        // Limpia el contenido cargado cuando se cierra el modal.
+        modalPago?.addEventListener('close', function () {
+            if (contenidoModal) {
+                contenidoModal.innerHTML = '';
+            }
         });
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const contenidoDirecto = document.querySelector('.pago-modal-backdrop [data-contenido-pago]');
+        // INICIALIZAR LA PÁGINA
+
+        // Activa la vista completa si el pago no se abrió dentro de un modal.
+        document.addEventListener('DOMContentLoaded', function () {
+            const contenidoDirecto = document.querySelector(
+                '.pago-modal-backdrop [data-contenido-pago]'
+            );
 
             if (contenidoDirecto) {
                 inicializarContenidoPago(contenidoDirecto);

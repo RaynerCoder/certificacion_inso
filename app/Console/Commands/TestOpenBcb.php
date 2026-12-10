@@ -29,10 +29,7 @@ class TestOpenBcb extends Command
      */
     public function handle(OpenBcbService $openBcbService): int
     {
-        $jsonOptions = JSON_PRETTY_PRINT
-            | JSON_UNESCAPED_UNICODE
-            | JSON_UNESCAPED_SLASHES;
-
+        $jsonOptions = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
         try {
             /*
              * PRUEBA 1:
@@ -54,12 +51,11 @@ class TestOpenBcb extends Command
             $this->info('Las pruebas firmadas de GET y POST respondieron correctamente.');
             $this->line(json_encode($estado, $jsonOptions));
 
-
-
             //$this->newLine();
             //$this->info('Conexión base correcta.');
             //$this->line('Respuesta base:');
             //$this->line(json_encode($base, $jsonOptions));
+
             /*
              * PRUEBA 2:
              * Solo se ejecuta si usas:
@@ -71,8 +67,11 @@ class TestOpenBcb extends Command
              * Esta prueba ya requiere firma OpenBCB.
              */
             if ($this->option('entidad')) {
-                $this->newLine();
-                $this->info('Probando consulta autenticada de entidad...');
+                //$this->newLine();
+                //$this->info('Probando consulta autenticada de entidad...');
+
+                // Confirma que el GET de la entidad respondió sin mostrar sus datos.
+                $this->info('Consulta GET de entidad completada correctamente.');
 
                 $entidad = $openBcbService->obtenerEntidad();
 

@@ -457,9 +457,10 @@ class SeguimientoController extends Controller
                 'icon' => 'success',
             ]);
 
-            $urlDestino = route('pagos_openbcb_mostrar_pago', [
-                'certificado' => $certificado->id,
-            ]);
+            $urlDestino = route('pagos_openbcb_mostrar_pago',
+                ['certificado' => $certificado->id,]
+            );
+
         } else {
             session()->flash('swal', [
                 'title' => 'Trámite registrado',
@@ -467,9 +468,7 @@ class SeguimientoController extends Controller
                 'icon' => 'success',
             ]);
 
-            $rutaDestino = $this->rutaDespuesDeRegistrarTramite(
-                $solicitud->user()
-            );
+            $rutaDestino = $this->rutaDespuesDeRegistrarTramite($solicitud->user());
 
             $urlDestino = route($rutaDestino);
         }
