@@ -413,12 +413,14 @@
                         </thead>
                         <tbody id="tablaRegistrosPresentacionesProducto">
                             @php
+                                $numeroFilaPresentacion = 0;
                                 $indicesPresentacionConRegistro = collect($registrosOld)
                                     ->map(fn ($registro, $indice) => (string) ($registro['id_presentacion_temporal'] ?? $indice))
                                     ->all();
                             @endphp
                             @forelse ($registrosOld as $indice => $registroOld)
                                 @php
+                                    $numeroFilaPresentacion++;
                                     // Relaciona este registro con su presentación.
                                     $indicePresentacion = $registroOld['id_presentacion_temporal'] ?? $indice;
                                     // Datos de la presentación asociada a este registro.
@@ -457,7 +459,7 @@
                                     $estadoRegistroOld = $registroOld['estado'] ?? 'ACTIVO';
                                 @endphp
                                 <tr data-tipo-fila="registro" data-presentacion-indice="{{ $indicePresentacion }}">
-                                    <td data-label="Registro">{{ $loop->iteration }}</td>
+                                    <td data-label="Registro">{{ $numeroFilaPresentacion }}</td>
                                     <td data-label="Producto asociado">
                                         <div class="producto-table-producto">
                                             <strong class="presentacion-producto-nombre">
@@ -584,6 +586,7 @@
                             @foreach ($presentacionesOld as $indicePresentacion => $presentacionOld)
                                 @continue(in_array((string) $indicePresentacion, $indicesPresentacionConRegistro, true))
                                 @php
+                                    $numeroFilaPresentacion++;
                                     $textoUnidadPresentacion = $nombreCatalogoUnidad(
                                         $presentacionOld['id_catalogo_unidad'] ?? null,
                                     );
@@ -606,7 +609,7 @@
                                     data-presentacion-indice="{{ $indicePresentacion }}"
                                     data-etiqueta-url="{{ $etiquetaOldUrl }}"
                                     data-etiqueta-nombre="{{ $etiquetaOldUrl ? 'Imagen registrada' : '' }}">
-                                    <td data-label="Presentación">{{ $loop->iteration }}</td>
+                                    <td data-label="Presentación">{{ $numeroFilaPresentacion }}</td>
                                     <td data-label="Producto asociado">
                                         <div class="producto-table-producto">
                                             <strong class="presentacion-producto-nombre">

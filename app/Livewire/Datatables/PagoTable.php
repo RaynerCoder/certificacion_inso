@@ -6,12 +6,21 @@ use App\Models\Persona;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
 use App\Models\Pago;
+use App\Models\PagoOpenBcb;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 class PagoTable extends DataTableComponent
 {
     protected $model = Pago::class;
+
+    public string $vista = 'registrados';
+
+    // Conserva la vista seleccionada al cargar la tabla Livewire.
+    public function mount(string $vista = 'registrados'): void
+    {
+        $this->vista = $vista === 'qr' ? 'qr' : 'registrados';
+    }
 
     public function configure(): void
     {
@@ -22,15 +31,35 @@ class PagoTable extends DataTableComponent
     // Carga las relaciones que se muestran en columnas para evitar consultas por cada fila.
     public function builder(): Builder
     {
-        return Pago::query()
+        $consulta = Pago::query()
             ->with([
                 'clientePersona.natural',
                 'clientePersona.empresa',
                 'certificados',
             ]);
+
+        if ($this->vista === 'qr') {
+            $consulta
+                ->where('tipo_pago', 'QR')
+                ->with([
+                    'codigosQrOpenBcb' => fn ($consultaQr) => $consultaQr->orderByDesc('id'),
+                ]);
+        }
+
+        return $consulta;
     }
 
     public function columns(): array
+    {
+        if ($this->vista === 'qr') {
+            return $this->columnasPagosQr();
+        }
+
+        return $this->columnasPagosRegistrados();
+    }
+
+    // Define las columnas de la lista general de pagos.
+    private function columnasPagosRegistrados(): array
     {
         return [
             Column::make('ID pago', 'id')
@@ -43,6 +72,10 @@ class PagoTable extends DataTableComponent
 
             Column::make('Beneficiario', 'id_cliente')
                 ->format(fn ($valor, Pago $fila) => $this->nombrePersona($fila->clientePersona))
+                ->sortable(),
+
+            Column::make('Método', 'tipo_pago')
+                ->format(fn ($valor) => Pago::TIPOS_PAGOS[$valor] ?? ($valor ?: 'Sin método'))
                 ->sortable(),
 
             Column::make('Fecha pago', 'fecha')
@@ -58,12 +91,76 @@ class PagoTable extends DataTableComponent
                 ->sortable()
                 ->searchable(),
 
+            Column::make('Estado')
+                ->label(fn (Pago $fila) => $fila->fecha_validacion ? 'Confirmado' : 'Pendiente'),
+
             Column::make('Acciones')
                 ->label(fn (Pago $fila) => view('pagos.accion', [
                     'pago' => $fila,
                     'certificado' => $fila->certificados->first(),
+                    'vista' => 'registrados',
                 ])),
         ];
+    }
+
+    // Define las columnas específicas para revisar pagos mediante QR.
+    private function columnasPagosQr(): array
+    {
+        return [
+            Column::make('ID pago', 'id')
+                ->sortable(),
+
+            Column::make('Trámite')
+                ->label(fn (Pago $fila) => view('pagos.tramite', [
+                    'certificado' => $fila->certificados->first(),
+                ])),
+
+            Column::make('Beneficiario', 'id_cliente')
+                ->format(fn ($valor, Pago $fila) => $this->nombrePersona($fila->clientePersona))
+                ->sortable(),
+
+            Column::make('Monto', 'monto')
+                ->format(fn ($valor) => number_format((float) $valor, 2, ',', '.') . ' Bs.')
+                ->sortable(),
+
+            Column::make('Estado del pago')
+                ->label(fn (Pago $fila) => $fila->fecha_validacion ? 'Confirmado' : 'Pendiente'),
+
+            Column::make('Estado del QR')
+                ->label(fn (Pago $fila) => $this->estadoQr($fila)),
+
+            Column::make('Vencimiento')
+                ->label(fn (Pago $fila) => $this->fechaCorta($this->ultimoQr($fila)?->fecha_vencimiento)),
+
+            Column::make('Acciones')
+                ->label(fn (Pago $fila) => view('pagos.accion', [
+                    'pago' => $fila,
+                    'certificado' => $fila->certificados->first(),
+                    'vista' => 'qr',
+                ])),
+        ];
+    }
+
+    // Indica si el último QR del pago está vigente, vencido o ya se utilizó.
+    private function estadoQr(Pago $pago): string
+    {
+        if ($pago->fecha_validacion) {
+            return 'Utilizado';
+        }
+
+        $ultimoQr = $this->ultimoQr($pago);
+
+        if (! $ultimoQr) {
+            return 'Sin QR';
+        }
+
+        return $ultimoQr->estadoParaPago($pago);
+    }
+
+    // Devuelve el QR más reciente relacionado con el pago.
+    private function ultimoQr(Pago $pago): ?PagoOpenBcb
+    {
+        return $pago->codigosQrOpenBcb->first();
     }
 
     // Devuelve una fecha corta para tablas; si no hay dato, no inventa estados.

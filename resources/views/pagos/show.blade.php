@@ -3,420 +3,197 @@
     :breadcrumbs="[
         ['name' => 'Menú', 'href' => route('admin_dashboard')],
         ['name' => 'Pagos', 'href' => route('pagos_index')],
-        ['name' => 'Detalle'],
+        ['name' => 'Pago ' . $pago->id],
     ]">
 
-    <style>
-        /* Mantiene la misma estructura visual utilizada en Detalle del usuario. */
-        .pago-detalle {
-            display: grid;
-            gap: 16px;
-        }
+    @php
+        // Presenta la fecha del pago y la fecha de validación en formatos adecuados.
+        $mostrarFecha = fn ($fecha) => filled($fecha)
+            ? \Illuminate\Support\Carbon::parse($fecha)->format('d/m/Y')
+            : 'Sin fecha registrada';
+        $mostrarFechaHora = fn ($fecha) => filled($fecha)
+            ? \Illuminate\Support\Carbon::parse($fecha)->format('d/m/Y H:i')
+            : 'Sin fecha registrada';
+        $mostrarFechaRegistro = fn ($fecha) => filled($fecha)
+            ? \Illuminate\Support\Carbon::parse($fecha)->format('d/m/Y H:i:s')
+            : 'Sin fecha registrada';
+    @endphp
 
-        .pago-detalle-toolbar,
-        .pago-detalle-actions,
-        .pago-identidad,
-        .pago-identidad-dato,
-        .pago-seccion-titulo,
-        .pago-comprobante {
-            align-items: center;
-            display: flex;
-        }
+    <div class="space-y-5">
+        <header class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800">Detalle del pago #{{ $pago->id }}</h1>
+                <p class="mt-1 text-sm text-slate-500">Información del trámite, el pago y su comprobante.</p>
+            </div>
 
-        .pago-detalle-toolbar {
-            gap: 16px;
-            justify-content: space-between;
-        }
-
-        .pago-detalle-titulo {
-            color: #0f172a;
-            font-size: 22px;
-            font-weight: 800;
-            margin: 0;
-        }
-
-        .pago-detalle-actions {
-            flex-wrap: wrap;
-            gap: 8px;
-            justify-content: flex-end;
-        }
-
-        .pago-identidad {
-            align-items: center;
-            background: #fff;
-            border-bottom: 1px solid #dbe3ee;
-            border-top: 1px solid #dbe3ee;
-            display: grid;
-            gap: 0;
-            grid-template-columns: minmax(90px, .45fr) minmax(180px, .85fr) minmax(240px, 1.35fr) minmax(120px, .55fr);
-            min-width: 0;
-            padding: 16px 18px;
-        }
-
-        .pago-identidad-dato {
-            border-left: 1px solid #dbe3ee;
-            gap: 8px;
-            margin-left: 18px;
-            min-height: 34px;
-            min-width: 0;
-            padding-left: 18px;
-        }
-
-        .pago-identidad-dato:first-child {
-            border-left: 0;
-            margin-left: 0;
-            padding-left: 0;
-        }
-
-        .pago-identidad-bloque {
-            min-width: 0;
-        }
-
-        .pago-identidad-etiqueta {
-            color: #64748b;
-            display: block;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .pago-identidad-valor {
-            color: #172033;
-            display: block;
-            font-size: 13px;
-            font-weight: 700;
-            line-height: 1.4;
-            overflow-wrap: anywhere;
-        }
-
-        .pago-identidad-monto {
-            color: #047857;
-            font-size: 17px;
-            font-weight: 800;
-            white-space: nowrap;
-        }
-
-        .pago-contenido {
-            background: #fff;
-            border-bottom: 1px solid #dbe3ee;
-            display: grid;
-            grid-template-columns: minmax(0, 1.15fr) minmax(400px, .85fr);
-        }
-
-        .pago-seccion {
-            min-width: 0;
-            padding: 16px 18px;
-        }
-
-        .pago-seccion + .pago-seccion {
-            border-left: 1px solid #dbe3ee;
-        }
-
-        .pago-seccion-titulo {
-            color: #172033;
-            font-size: 15px;
-            font-weight: 800;
-            gap: 9px;
-            margin: 0 0 12px;
-        }
-
-        .pago-seccion-titulo i {
-            color: #0f766e;
-            text-align: center;
-            width: 18px;
-        }
-
-        .pago-datos {
-            display: grid;
-            gap: 0 26px;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        .pago-dato {
-            border-bottom: 1px solid #edf1f6;
-            display: grid;
-            gap: 12px;
-            grid-template-columns: minmax(115px, .8fr) minmax(0, 1.2fr);
-            min-width: 0;
-            padding: 8px 0;
-        }
-
-        .pago-dato-label {
-            color: #64748b;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .pago-dato-valor {
-            color: #172033;
-            font-size: 13px;
-            font-weight: 600;
-            line-height: 1.45;
-            min-width: 0;
-            overflow-wrap: anywhere;
-        }
-
-        .pago-dato-secundario {
-            color: #047857;
-            display: block;
-            font-size: 12px;
-            font-weight: 700;
-            margin-top: 2px;
-        }
-
-        .pago-registro {
-            display: grid;
-        }
-
-        .pago-registro .pago-dato {
-            grid-template-columns: minmax(130px, .75fr) minmax(0, 1.25fr);
-        }
-
-        .pago-comprobante {
-            gap: 8px;
-            min-width: 0;
-        }
-
-        .pago-comprobante-linea {
-            align-items: center;
-            display: flex;
-            gap: 8px;
-            justify-content: space-between;
-            width: 100%;
-        }
-
-        .pago-comprobante > i {
-            color: #dc2626;
-            flex: 0 0 auto;
-        }
-
-        .pago-comprobante-info {
-            min-width: 0;
-        }
-
-        .pago-comprobante-link {
-            align-items: center;
-            border: 1px solid #6ee7b7;
-            border-radius: 7px;
-            color: #047857;
-            display: inline-flex;
-            font-size: 12px;
-            font-weight: 800;
-            gap: 5px;
-            min-height: 30px;
-            padding: 4px 9px;
-            white-space: nowrap;
-        }
-
-        @media (max-width: 1024px) {
-            .pago-identidad {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .pago-identidad-dato:last-child {
-                grid-column: 1 / -1;
-                margin-top: 10px;
-                padding-top: 10px;
-            }
-
-            .pago-contenido {
-                grid-template-columns: 1fr;
-            }
-
-            .pago-seccion + .pago-seccion {
-                border-left: 0;
-                border-top: 1px solid #dbe3ee;
-            }
-
-            .pago-registro {
-                gap: 0 26px;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-
-        @media (max-width: 760px) {
-            .pago-detalle-toolbar {
-                align-items: stretch;
-                flex-direction: column;
-            }
-
-            .pago-detalle-actions {
-                justify-content: stretch;
-            }
-
-            .pago-detalle-actions > * {
-                flex: 1 1 0;
-                justify-content: center;
-            }
-
-            .pago-identidad {
-                align-items: flex-start;
-                flex-direction: column;
-                display: flex;
-                padding: 14px;
-            }
-
-            .pago-identidad-dato {
-                border-left: 0;
-                border-top: 1px solid #edf1f6;
-                margin: 12px 0 0;
-                padding: 12px 0 0;
-                width: 100%;
-            }
-
-            .pago-identidad-dato:last-child {
-                margin-top: 12px;
-                padding-top: 12px;
-            }
-
-            .pago-datos,
-            .pago-registro {
-                grid-template-columns: 1fr;
-            }
-
-            .pago-dato,
-            .pago-registro .pago-dato {
-                grid-template-columns: minmax(110px, .75fr) minmax(0, 1.25fr);
-            }
-        }
-
-        @media (max-width: 430px) {
-            .pago-detalle-titulo {
-                font-size: 19px;
-            }
-
-            .pago-seccion {
-                padding: 14px;
-            }
-
-            .pago-dato,
-            .pago-registro .pago-dato {
-                gap: 3px;
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
-
-    <div class="pago-detalle">
-        <div class="pago-detalle-toolbar">
-            <h1 class="pago-detalle-titulo">Detalle del pago</h1>
-
-            <div class="pago-detalle-actions">
-                <x-wire-button href="{{ route('pagos_index') }}" secondary>
+            <div class="flex flex-wrap gap-2">
+                <x-wire-button href="{{ route('pagos_index') }}" secondary
+                    onclick="if (window.history.length > 1) { window.history.back(); return false; }">
                     <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                     Volver
                 </x-wire-button>
 
-                @if (auth()->user()?->puede('pagos.validar'))
+                @if ($pago->tipo_pago !== 'QR' && auth()->user()?->puede('pagos.validar'))
                     <x-wire-button href="{{ route('pagos_edit', $pago) }}" blue>
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                         Editar pago
                     </x-wire-button>
                 @endif
             </div>
-        </div>
+        </header>
 
-        <section class="pago-identidad">
-            <div class="pago-identidad-dato">
-                <div class="pago-identidad-bloque">
-                    <span class="pago-identidad-etiqueta">Pago</span>
-                    <span class="pago-identidad-valor">ID {{ $pago->id }}</span>
-                </div>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+                <h2 class="font-semibold text-slate-800">Trámite y beneficiario</h2>
             </div>
 
-            <div class="pago-identidad-dato">
-                <div class="pago-identidad-bloque">
-                    <span class="pago-identidad-etiqueta">Trámite</span>
-                    <span class="pago-identidad-valor">{{ $certificado->codigo }}</span>
+            <dl class="grid gap-x-8 px-5 py-2 sm:grid-cols-2 xl:grid-cols-2">
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Número de trámite</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $certificado->codigo ?: 'Sin número registrado' }}</dd>
                 </div>
-            </div>
-
-            <div class="pago-identidad-dato">
-                <div class="pago-identidad-bloque">
-                    <span class="pago-identidad-etiqueta">Beneficiario</span>
-                    <span class="pago-identidad-valor">{{ $nombreBeneficiario }}</span>
-                    <span class="pago-dato-secundario">{{ $tipoBeneficiario }}</span>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Tipo de certificado</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $certificado->tipoCertificado?->nombre ?? 'Sin tipo registrado' }}</dd>
                 </div>
-            </div>
-
-            <div class="pago-identidad-dato">
-                <div class="pago-identidad-bloque">
-                    <span class="pago-identidad-etiqueta">Monto</span>
-                    <span class="pago-identidad-monto">{{ number_format((float) $pago->monto, 2, ',', '.') }} Bs.</span>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Beneficiario</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $nombreBeneficiario }}</dd>
+                    <span class="mt-1 block text-xs text-slate-500">{{ $tipoBeneficiario }}</span>
                 </div>
-            </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Correo / NIT</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">
+                        {{ $certificado->beneficiario?->correo ?? $pago->clientePersona?->correo ?? 'Sin correo' }}
+                        · {{ $certificado->beneficiario?->nit ?? $pago->clientePersona?->nit ?? 'Sin NIT' }}
+                    </dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Quién inició el trámite</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $nombreTramitador }}</dd>
+                    <span class="mt-1 block text-xs text-slate-500">{{ $rolTramitador }}</span>
+                </div>
+            </dl>
         </section>
 
-        <div class="pago-contenido">
-            <section class="pago-seccion">
-                <h2 class="pago-seccion-titulo">
-                    <i class="fa-regular fa-address-card" aria-hidden="true"></i>
-                    Información del pago
-                </h2>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+                <h2 class="font-semibold text-slate-800">Datos del pago</h2>
+            </div>
 
-                <div class="pago-datos">
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Tipo de trámite</span>
-                        <span class="pago-dato-valor">{{ $certificado->tipoCertificado?->nombre ?? 'Sin tipo registrado' }}</span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Procedencia</span>
-                        <span class="pago-dato-valor">{{ $pago->procedencia?->descripcion ?? 'Sin procedencia' }}</span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Tipo de pago</span>
-                        <span class="pago-dato-valor">{{ \App\Models\Pago::TIPOS_PAGOS[$pago->tipo_pago] ?? ($pago->tipo_pago ?: 'Sin tipo') }}</span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Fecha de pago</span>
-                        <span class="pago-dato-valor">{{ $pago->fecha ? \Illuminate\Support\Carbon::parse($pago->fecha)->format('d/m/Y') : 'Sin fecha' }}</span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Número de factura</span>
-                        <span class="pago-dato-valor">{{ filled($pago->factura) ? $pago->factura : 'Sin factura' }}</span>
-                    </div>
+            <dl class="grid gap-x-8 px-5 py-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Tipo de pago</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ \App\Models\Pago::TIPOS_PAGOS[$pago->tipo_pago] ?? ($pago->tipo_pago ?: 'Sin tipo registrado') }}</dd>
                 </div>
-            </section>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Procedencia</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $pago->procedencia?->descripcion ?? 'Sin procedencia registrada' }}</dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Fecha de pago</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $mostrarFecha($pago->fecha) }}</dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Monto</dt>
+                    <dd class="mt-1 break-words text-sm font-bold text-emerald-700">{{ number_format((float) $pago->monto, 2, ',', '.') }} Bs.</dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Número de factura</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ filled($pago->factura) ? $pago->factura : 'No registrada' }}</dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Confirmación del pago</dt>
+                    <dd class="mt-1 break-words text-sm font-medium {{ $pago->fecha_validacion ? 'text-emerald-700' : 'text-amber-700' }}">
+                        {{ $pago->fecha_validacion ? 'Pago confirmado el ' . $mostrarFechaHora($pago->fecha_validacion) : 'Pendiente' }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
 
-            <section class="pago-seccion">
-                <h2 class="pago-seccion-titulo">
-                    <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-                    Registro y comprobante
-                </h2>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+                <h2 class="font-semibold text-slate-800">Registro y comprobante</h2>
+            </div>
 
-                <div class="pago-registro">
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Registrado por</span>
-                        <span class="pago-dato-valor">
+            <dl class="grid gap-x-8 px-5 py-2 sm:grid-cols-2 xl:grid-cols-3">
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Registrado por</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">
+                        @if ($nombreFuncionario === 'Sin funcionario registrado')
+                            Sin funcionario asignado
+                        @else
                             {{ $nombreFuncionario }}
-                            <span class="pago-dato-secundario">{{ $cargoFuncionario }}</span>
-                        </span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Fecha de validación</span>
-                        <span class="pago-dato-valor">{{ $pago->fecha_validacion ? $pago->fecha_validacion->format('d/m/Y H:i') : 'Sin fecha' }}</span>
-                    </div>
-                    <div class="pago-dato">
-                        <span class="pago-dato-label">Comprobante</span>
-                        <span class="pago-dato-valor">
-                            <span class="pago-comprobante-linea">
-                                <span class="pago-comprobante">
-                                    <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
-                                    <span class="pago-comprobante-info">
-                                        {{ $tieneComprobanteDisponible ? 'Archivo disponible' : ($pago->comprobante ? 'Archivo no disponible' : 'Sin archivo registrado') }}
-                                    </span>
-                                </span>
+                            @if ($cargoFuncionario !== 'Sin cargo registrado')
+                                <span class="mt-1 block text-xs text-slate-500">{{ $cargoFuncionario }}</span>
+                            @endif
+                        @endif
+                    </dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Comprobante</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">
+                        @if ($tieneComprobanteDisponible)
+                            <a href="{{ route('pagos_comprobante', $pago) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 text-emerald-700 underline">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                Abrir comprobante PDF
+                            </a>
+                        @elseif ($pago->comprobante)
+                            Archivo registrado, pero no disponible
+                        @else
+                            No se adjuntó comprobante
+                        @endif
+                    </dd>
+                </div>
+                <div class="border-b border-slate-100 py-3">
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Fecha de registro</dt>
+                    <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ $mostrarFechaRegistro($pago->created_at) }}</dd>
+                </div>
+            </dl>
+        </section>
 
-                                @if ($tieneComprobanteDisponible)
-                                    <a href="{{ route('pagos_comprobante', $pago) }}" target="_blank" rel="noopener noreferrer" class="pago-comprobante-link">
-                                        <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                        Ver PDF
-                                    </a>
-                                @endif
-                            </span>
-                        </span>
-                    </div>
+        @if ($pago->tipo_pago === 'QR')
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+                    <h2 class="font-semibold text-slate-800">Códigos QR asociados a este pago</h2>
+                    <p class="mt-1 text-sm text-slate-500">Desde cada registro puedes abrir la información completa del QR y sus órdenes, si existen.</p>
+                </div>
+
+                <div class="divide-y divide-slate-100">
+                    @forelse ($pago->codigosQrOpenBcb as $qr)
+                        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+                            <dl class="grid min-w-0 flex-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase text-slate-500">Fecha de generación</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $mostrarFechaHora($qr->created_at) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase text-slate-500">Importe</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ number_format((float) $qr->importe, 2, ',', '.') }} {{ $qr->cod_moneda }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase text-slate-500">Estado del QR</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $qr->estadoParaPago($pago) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase text-slate-500">Vencimiento</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $mostrarFechaHora($qr->fecha_vencimiento) }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase text-slate-500">Órdenes recibidas</dt>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $qr->ordenes_count }}</dd>
+                                </div>
+                            </dl>
+
+                            <x-wire-button href="{{ route('pagos_qr_show', $pago) }}" green>
+                                Ver detalle del QR
+                            </x-wire-button>
+                        </div>
+                    @empty
+                        <p class="px-5 py-4 text-sm text-slate-600">Todavía no se generó un QR para este pago.</p>
+                    @endforelse
                 </div>
             </section>
-        </div>
+        @endif
     </div>
 </x-admin-layout>

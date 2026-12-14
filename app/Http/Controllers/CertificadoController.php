@@ -555,10 +555,12 @@ class CertificadoController extends Controller
             && $usuarioActual
             && $usuarioActual->puede('seguimientos_tramite.registrados')
             && $this->usuarioPuedeAccederAreaCertificado($certificado);
-        // Ultima etapa abierta: desde aqui el jefe puede asignar o revisar si aun no derivo a tecnico.
+        // Última asignación que sigue abierta; la fecha de derivación/cierre define si está pendiente,
+        // no el valor puntual del estado del movimiento.
         $seguimientoAtencionActual = $certificado->seguimientos
             ->sortByDesc('id')
-            ->first(fn ($seguimiento) => ! $seguimiento->fecha_derivacion && $seguimiento->estado === 'ACTIVO');
+            ->first(fn ($seguimiento) => ! $seguimiento->fecha_derivacion
+                && $seguimiento->id_usuario_siguiente);
 
         // Jefatura UTHSI: puede atender cuando el tramite esta actualmente en su bandeja.
         $esJefeUnidad = $usuarioActual
@@ -586,7 +588,6 @@ class CertificadoController extends Controller
                 $usuarioDestino = $seguimiento->usuarioSiguiente;
 
                 return ! $seguimiento->fecha_derivacion
-                    && $seguimiento->estado === 'ACTIVO'
                     && (
                         (
                             $esJefeUnidad

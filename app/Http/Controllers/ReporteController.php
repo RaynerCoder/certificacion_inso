@@ -74,6 +74,7 @@ class ReporteController extends Controller
                 'beneficiario.natural',
                 'tramitador.empresa',
                 'tramitador.natural',
+                'seguimientos',
             ])
             ->when($filtros['fecha_desde'], fn ($query) => $query->whereDate('created_at', '>=', $filtros['fecha_desde']))
             ->when($filtros['fecha_hasta'], fn ($query) => $query->whereDate('created_at', '<=', $filtros['fecha_hasta']))
@@ -90,14 +91,14 @@ class ReporteController extends Controller
      */
     private function resumenGeneral(Collection $certificados): array
     {
-        $finalizados = $certificados->filter(fn ($certificado) => $this->esFinalizado($certificado->estado));
+        $finalizados = $certificados->filter(fn ($certificado) => $this->esFinalizado($certificado));
         $observados = $certificados->filter(fn ($certificado) => $certificado->estado === 'OBSERVADO');
 
         return [
             'iniciados' => $certificados->count(),
             'emitidos' => $certificados->where('estado', 'EMITIDO')->count(),
             'observados' => $observados->count(),
-            'atrasados' => $certificados->filter(fn ($certificado) => $this->diasDesdeInicio($certificado) > 10 && !$this->esFinalizado($certificado->estado))->count(),
+            'atrasados' => $certificados->filter(fn ($certificado) => $this->diasDesdeInicio($certificado) > 10 && !$this->esFinalizado($certificado))->count(),
             'promedio_emision' => $this->promedioDias($finalizados),
             'promedio_revision' => $this->promedioRevisionTecnica($certificados),
             'promedio_correccion' => $this->promedioCorreccionSolicitante($certificados),
@@ -113,7 +114,7 @@ class ReporteController extends Controller
             ->groupBy(fn ($certificado) => $certificado->id_persona_beneficiario)
             ->map(function (Collection $grupo) {
                 $primero = $grupo->first();
-                $finalizados = $grupo->filter(fn ($certificado) => $this->esFinalizado($certificado->estado));
+                $finalizados = $grupo->filter(fn ($certificado) => $this->esFinalizado($certificado));
 
                 return [
                     'nombre' => $this->nombrePersona($primero->beneficiario),
@@ -198,7 +199,8 @@ class ReporteController extends Controller
         return Seguimiento::query()
             ->with('usuarioSiguiente.funcionario.cargos.area')
             ->whereNotNull('id_usuario_siguiente')
-            ->whereIn('estado', ['PENDIENTE', 'EN_REVISION', 'DERIVADO', 'CORRECCION_RECIBIDA'])
+            ->whereIn('estado', Seguimiento::ESTADOS_MOVIMIENTO_ABIERTO)
+            ->whereNull('fecha_derivacion')
             ->whereHas('certificado', function ($query) use ($filtros) {
                 $query
                     ->when($filtros['fecha_desde'], fn ($consulta) => $consulta->whereDate('created_at', '>=', $filtros['fecha_desde']))
@@ -239,7 +241,7 @@ class ReporteController extends Controller
     {
         $seguimientos = Seguimiento::query()
             ->whereIn('id_certificado', $certificados->pluck('id'))
-            ->whereIn('estado', ['CORRECCION_SOLICITADA', 'CORRECCION_RECIBIDA'])
+            ->where('estado', 'OBSERVADO')
             ->whereNotNull('fecha_inicio')
             ->get();
 
@@ -283,9 +285,10 @@ class ReporteController extends Controller
         return Carbon::parse($inicio)->startOfDay()->diffInDays(Carbon::parse($fin)->startOfDay());
     }
 
-    private function esFinalizado(?string $estado): bool
+    private function esFinalizado(Certificado $certificado): bool
     {
-        return in_array($estado, ['FINALIZADO', 'APROBADO', 'EMITIDO'], true);
+        return in_array($certificado->estado, ['FINALIZADO', 'EMITIDO'], true)
+            || $certificado->seguimientos->contains(fn (Seguimiento $seguimiento) => $seguimiento->estado === 'FINALIZADO');
     }
 
     private function nombrePersona($persona): string

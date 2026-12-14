@@ -152,6 +152,8 @@ class PersonaController extends Controller
             'responsables.*.complemento' => 'nullable|string|max:10',
             'responsables.*.expedido' => ['nullable', Rule::in(array_keys(Natural::EXPEDIDOS))],
             'responsables.*.fecha_nacimiento' => 'nullable|date',
+            'responsables.*.fecha_registro' => 'nullable|date',
+            'responsables.*.fecha_baja' => 'nullable|date',
             'responsables.*.genero' => ['nullable', Rule::in(['0', '1', 0, 1])],
             'responsables.*.id_ocupacion' => 'nullable|exists:ocupaciones_cob,id',
             'responsables.*.telefonos' => 'nullable|array',
@@ -209,6 +211,8 @@ class PersonaController extends Controller
             'form_id_role' => 'rol de acceso',
             'responsables.*.id_rol' => 'rol del responsable',
             'responsables.*.id_persona' => 'persona responsable',
+            'responsables.*.fecha_registro' => 'fecha de registro del responsable',
+            'responsables.*.fecha_baja' => 'fecha de baja del responsable',
             'responsables' => 'responsable o representante legal',
         ];
     }
@@ -942,16 +946,26 @@ class PersonaController extends Controller
                 $relacionResponsable->restore();
             }
 
+            // Conserva la fecha anterior si el formulario no envió una fecha para la relación.
+            $fechaRegistroEnviada = filled($responsable['fecha_registro'] ?? null)
+                ? $responsable['fecha_registro']
+                : null;
+            $fechaBajaEnviada = filled($responsable['fecha_baja'] ?? null)
+                ? $responsable['fecha_baja']
+                : null;
+
             $datosRelacion = [
                 'id_empresa' => $idEmpresa,
                 'id_persona' => $idPersonaResponsable,
                 'id_rol' => $responsable['id_rol'],
                 'url_respaldo' => $urlRespaldo,
-                // La fecha se define en el servidor y no depende de un valor enviado desde el modal.
                 'fecha_registro' => $fechasRegistroExistentes[$claveResponsable]
+                    ?? $fechaRegistroEnviada
                     ?? $relacionResponsable?->fecha_registro
                     ?? now()->toDateString(),
-                'fecha_baja' => $estadoResponsable === 'INACTIVO' ? now()->toDateString() : null,
+                'fecha_baja' => $estadoResponsable === 'INACTIVO'
+                    ? ($fechaBajaEnviada ?? $relacionResponsable?->fecha_baja ?? now()->toDateString())
+                    : null,
                 'estado' => $estadoResponsable,
             ];
 
@@ -1215,6 +1229,9 @@ class PersonaController extends Controller
                     ]))),
                     'id_rol' => $responsable->id_rol,
                     'rol_nombre' => $responsable->rol?->name,
+                    // Expone las fechas de la relación empresa-responsable para precargar el modal de edición.
+                    'fecha_registro' => $responsable->fecha_registro,
+                    'fecha_baja' => $responsable->fecha_baja,
                     'url_respaldo' => $responsable->url_respaldo,
                     'url_respaldo_ver' => $responsable->url_respaldo
                         ? route('responsables_respaldo', $responsable)

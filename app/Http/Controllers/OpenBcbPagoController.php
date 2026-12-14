@@ -8,6 +8,7 @@ use App\Models\Certificado;
 
 use App\Services\OpenBcbGateway;
 use App\Services\GestionTramitadoresService;
+use App\Services\ConfirmarPagoOpenBcbService;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,8 @@ class OpenBcbPagoController extends Controller
     // $gestionTramitadores: comprueba si el usuario puede consultar ese trámite.
     public function __construct(
         private OpenBcbGateway $openBcbGateway, 
-        private GestionTramitadoresService $gestionTramitadores) {
+        private GestionTramitadoresService $gestionTramitadores,
+        private ConfirmarPagoOpenBcbService $confirmarPagoOpenBcb) {
     }
 
 
@@ -57,7 +59,7 @@ class OpenBcbPagoController extends Controller
             'tipoCertificado',
             'beneficiario',
             'tramitador',
-            'pagos.codigosQrOpenBcb.orden',
+            'pagos.codigosQrOpenBcb.ordenes',
         ]);
 
         // Busca el pago QR más reciente relacionado con este trámite.
@@ -187,7 +189,7 @@ class OpenBcbPagoController extends Controller
         ];
 
         // Recibe el resultado de la solicitud: en modo real viene de OpenBCB y contiene los datos del QR; en modo mock viene del simulador.
-        $respuesta = $this->openBcbGateway->generarQr($datosParaGenerarQr);
+        $respuesta = $this->openBcbGateway->generarQrGateway($datosParaGenerarQr);
 
         // No se guarda información cuando OpenBCB informa que la operación falló.
         if (! data_get($respuesta, 'finalizado', false)) {
@@ -265,7 +267,7 @@ class OpenBcbPagoController extends Controller
         }
 
         // En modo mock consulta el simulador; en modo real consulta GET /v1/qr/{idQR}.
-        $respuesta = $this->openBcbGateway->consultarQr($pagoOpenBcb->codigo_qr);
+        $respuesta = $this->openBcbGateway->consultarQrGateway($pagoOpenBcb->codigo_qr);
 
         // Verificamos que OpenBCB haya procesado correctamente la consulta.
         if (!data_get($respuesta, 'finalizado', false)) {
@@ -292,7 +294,7 @@ class OpenBcbPagoController extends Controller
 
             // Buscamos dentro de este QR la operación identificada por OpenBCB.
             // Si ya existe actualizamos sus datos; si no existe la registramos.
-            $pagoOpenBcb->orden()->updateOrCreate(
+            $pagoOpenBcb->ordenes()->updateOrCreate(
                 [
                     'codigo_orden_destinatario' => $idOrdenDestinatario,
                 ],
@@ -320,47 +322,18 @@ class OpenBcbPagoController extends Controller
             'mensaje' => data_get($respuesta, 'mensaje'),
             'datos' => [
                 'idQr' => data_get($respuesta, 'datos.idQr'),
-                'orden' => $pagoOpenBcb->orden,
+                'ordenes' => $pagoOpenBcb->ordenes()->get(),
             ],
         ]);
     }
 
-    /**
-     * Confirma el pago solo cuando coinciden el estado, importe y moneda del QR.
-     */
+
+
+    // Confirma el pago solo cuando coinciden el estado, importe y moneda del QR.
     private function confirmarPagoProcesado(PagoOpenBcb $pagoOpenBcb, array $orden): void
     {
-        if (mb_strtoupper(trim((string) data_get($orden, 'estado'))) !== 'PROCESADO') {
-            return;
-        }
-
-        $pago = $pagoOpenBcb->pago;
-        $importeProcesado = data_get($orden, 'importe');
-        $monedaProcesada = mb_strtoupper(trim((string) data_get($orden, 'codMoneda')));
-        $monedaEsperada = mb_strtoupper(trim((string) $pagoOpenBcb->cod_moneda));
-
-        if (! $pago
-            || $pago->fecha_validacion
-            || ! is_numeric($importeProcesado)
-            || round((float) $importeProcesado, 2) !== round((float) $pago->monto, 2)
-            || $monedaProcesada === ''
-            || $monedaProcesada !== $monedaEsperada) {
-            return;
-        }
-
-        DB::transaction(function () use ($pago): void {
-            $pagoBloqueado = Pago::query()
-                ->lockForUpdate()
-                ->findOrFail($pago->id);
-
-            if ($pagoBloqueado->fecha_validacion) {
-                return;
-            }
-
-            $pagoBloqueado->update(['fecha_validacion' => now()]);
-            $pagoBloqueado->certificados()->get()
-                ->each(fn (Certificado $certificado) => $certificado->marcarComoPagado());
-        });
+        // Comparte con la notificación la confirmación del pago y el registro trazable de revisión.
+        $this->confirmarPagoOpenBcb->confirmarPago($pagoOpenBcb, $orden);
     }
 
 
@@ -376,8 +349,13 @@ class OpenBcbPagoController extends Controller
             abort(404, 'No se encontró el pago relacionado con este QR.');
         }
 
-        // Verifica que el pago pertenezca al usuario autenticado.
-        $this->validarAccesoAlPago($solicitud, $pago);
+        // Permite ver la imagen al personal autorizado y al usuario relacionado con el trámite.
+        $usuario = $solicitud->user();
+        $puedeConsultarComoFuncionario = $usuario->puede(['pagos.ver', 'pagos.validar']);
+
+        if (! $puedeConsultarComoFuncionario) {
+            $this->validarAccesoAlPago($solicitud, $pago);
+        }
 
         $rutaImagen = $pagoOpenBcb->imagen_qr_path;
 

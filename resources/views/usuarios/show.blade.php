@@ -16,13 +16,26 @@
 
     @php
         $funcionario = $usuario->funcionario;
+        $personaNatural = $usuario->persona?->natural;
+        $personaEmpresa = $usuario->persona?->empresa;
+        $usuarioActual = auth()->user();
+        $actorEsAdministrador = ($usuarioActual?->esSuperAdministrador() ?? false) ||
+            ($usuarioActual?->tieneRol('administrador') ?? false);
+        $puedeMostrarEdicion = ($actorEsAdministrador || ! $personaNatural) &&
+            (! $usuario->esSuperAdministrador() || ($usuarioActual?->esSuperAdministrador() ?? false));
         $nombreCompleto = $funcionario
             ? collect([
                 $funcionario->nombres,
                 $funcionario->apellido_paterno,
                 $funcionario->apellido_materno,
             ])->filter()->join(' ')
-            : $usuario->name;
+            : ($personaNatural
+                ? collect([
+                    $personaNatural->nombres,
+                    $personaNatural->apellido_paterno,
+                    $personaNatural->apellido_materno,
+                ])->filter()->join(' ')
+                : ($personaEmpresa?->razon_social ?: $usuario->name));
 
         $iniciales = collect(preg_split('/\s+/', trim($nombreCompleto)))
             ->filter()
@@ -386,10 +399,12 @@
                     Volver
                 </x-wire-button>
 
-                <x-wire-button href="{{ route('usuarios_edit', $usuario) }}" blue>
-                    <i class="fa-solid fa-pen"></i>
-                    Editar usuario
-                </x-wire-button>
+                @if ($puedeMostrarEdicion)
+                    <x-wire-button href="{{ route('usuarios_edit', $usuario) }}" blue>
+                        <i class="fa-solid fa-pen"></i>
+                        Editar usuario
+                    </x-wire-button>
+                @endif
             </div>
         </div>
 
@@ -489,6 +504,52 @@
                                     {{ (string) $funcionario->genero === '1' ? 'Masculino' : 'Femenino' }}
                                 @endif
                             </span>
+                        </div>
+                    </div>
+                @elseif ($personaNatural)
+                    <div class="usuario-datos">
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Nombres</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->nombres }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Apellido paterno</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->apellido_paterno }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Apellido materno</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->apellido_materno ?: 'Sin dato' }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">CI</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->ci }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Complemento</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->complemento ?: 'Sin complemento' }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Género</span>
+                            <span class="usuario-dato-valor">{{ $personaNatural->genero === null
+                                ? 'Sin dato'
+                                : ((string) $personaNatural->genero === '1' ? 'Masculino' : 'Femenino') }}</span>
+                        </div>
+                    </div>
+                @elseif ($personaEmpresa)
+                    <div class="usuario-datos">
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">Razón social</span>
+                            <span class="usuario-dato-valor">{{ $personaEmpresa->razon_social }}</span>
+                        </div>
+
+                        <div class="usuario-dato">
+                            <span class="usuario-dato-label">NIT</span>
+                            <span class="usuario-dato-valor">{{ $usuario->persona?->nit ?: 'Sin dato' }}</span>
                         </div>
                     </div>
                 @else

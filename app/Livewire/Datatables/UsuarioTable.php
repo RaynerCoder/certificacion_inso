@@ -18,6 +18,10 @@ class UsuarioTable extends DataTableComponent
     {
         $this->setPrimaryKey('id');
         $this->setDefaultSort('id', 'desc');
+
+        // Muestra 20 usuarios al abrir el listado y permite elegir otros tamaños de página.
+        $this->setPerPageAccepted([10, 20, 25, 50]);
+        $this->setDefaultPerPage(20);
     }
 
     /**

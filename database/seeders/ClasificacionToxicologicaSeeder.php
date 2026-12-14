@@ -77,9 +77,12 @@ class ClasificacionToxicologicaSeeder extends Seeder
         ];
 
         foreach ($clasificacionesToxicologicas as $elemento) {
-            // El codigo es unico; se actualiza si ya existe.
+            // El código puede repetirse; la clasificación se identifica por código y descripción.
             ClasificacionToxicologica::updateOrCreate(
-                ['codigo' => $elemento['codigo']],
+                [
+                    'codigo' => $elemento['codigo'],
+                    'descripcion' => $elemento['descripcion'],
+                ],
                 $elemento
             );
         }

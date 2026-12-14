@@ -224,6 +224,21 @@
         row-gap: 14px !important;
     }
 
+    /* Mantiene el nombre comercial en un ancho intermedio dentro de la grilla. */
+    @media (min-width: 1024px) {
+        .producto-campo-nombre-comercial {
+            grid-column: span 6 / span 6;
+        }
+
+        .producto-campo-tipo-producto {
+            grid-column: span 3 / span 3;
+        }
+
+        .producto-fila-clasificaciones {
+            grid-column: span 4 / span 4;
+        }
+    }
+
     .producto-step {
         display: none;
     }
@@ -1234,8 +1249,31 @@
         line-height: 1.35;
     }
 
+    .producto-formula-modal-status {
+        margin: 6px 0 0;
+        color: #64748b;
+        font-size: 11px;
+        line-height: 1.4;
+    }
+
+    .producto-formula-modal-status[data-estado="encontrada"] {
+        color: #047857;
+    }
+
+    .producto-formula-modal-status[data-estado="manual"] {
+        color: #a16207;
+    }
+
+    .producto-formula-modal-status[data-estado="error"] {
+        color: #b91c1c;
+    }
+
     .producto-formula-ingrediente-button {
         flex: 0 0 auto;
+    }
+
+    .producto-formula-ingrediente-button[hidden] {
+        display: none;
     }
 
     .producto-formula-confirmacion {
@@ -1654,6 +1692,93 @@
         line-height: 1.5;
         overflow-wrap: break-word;
         word-break: normal;
+    }
+
+    /* DISTRIBUYE SOLO DATOS GENERALES EN DOS COLUMNAS TEMÁTICAS. */
+    .producto-review-general-layout {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 14px;
+        padding: 14px;
+    }
+
+    .producto-review-general-column {
+        display: grid;
+        min-width: 0;
+        align-content: start;
+        gap: 12px;
+    }
+
+    /* Cada grupo usa fondo blanco y bordes discretos para mantener una sola paleta. */
+    .producto-review-general-block {
+        min-width: 0;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: 11px 13px;
+    }
+
+    .producto-review-general-block h5 {
+        margin: 0 0 3px;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 0 0 8px;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: .02em;
+        text-transform: uppercase;
+    }
+
+    .producto-review-general-list {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        margin: 0;
+    }
+
+    .producto-review-general-block .producto-review-row {
+        grid-template-columns: minmax(120px, .95fr) minmax(0, 1.2fr);
+        gap: 10px;
+        padding: 7px 0;
+        align-items: start;
+    }
+
+    .producto-review-general-block .producto-review-row:last-child {
+        border-bottom: 0;
+    }
+
+    .producto-review-general-block .producto-review-row dt {
+        color: #64748b;
+        font-size: 10px;
+        line-height: 1.4;
+    }
+
+    .producto-review-general-block .producto-review-row dd {
+        font-size: 12px;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 900px) {
+        .producto-review-general-layout {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @media (max-width: 560px) {
+        .producto-review-general-layout {
+            gap: 10px;
+            padding: 10px;
+        }
+
+        .producto-review-general-block {
+            padding: 10px;
+        }
+
+        .producto-review-general-block .producto-review-row {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 3px;
+        }
     }
 
     .producto-review-table-block {

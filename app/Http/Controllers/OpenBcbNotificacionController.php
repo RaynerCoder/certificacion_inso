@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Certificado;
-use App\Models\Pago;
 use App\Models\PagoOpenBcb;
+use App\Services\ConfirmarPagoOpenBcbService;
+use App\Services\OpenBcbGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,19 +12,21 @@ use Illuminate\Support\Facades\Validator;
 
 class OpenBcbNotificacionController extends Controller
 {
-    // Recibe y procesa el aviso de pago enviado por OpenBCB.
-    public function recibir(Request $solicitud): JsonResponse
+    // Recibe el aviso de pago y comprueba su orden consultando OpenBCB.
+    public function recibirNotificacionPago(Request $solicitud, ConfirmarPagoOpenBcbService $confirmarPagoOpenBcb, OpenBcbGateway $openBcbGateway): JsonResponse
     {
-        // Comprueba el token Bearer configurado para las notificaciones.
+        // Rechaza avisos que no tengan el token configurado para notificaciones.
         $tokenEsperado = trim((string) config('services.openbcb.notification.token'));
         $tokenRecibido = (string) $solicitud->bearerToken();
 
-        if ($tokenEsperado === '' || $tokenRecibido === '' || ! hash_equals($tokenEsperado, $tokenRecibido))
-        {
-            return response()->json(['finalizado' => false, 'mensaje' => 'La solicitud requiere un token de autorización válido.',], 401);
+        if ($tokenEsperado === '' || $tokenRecibido === '' || ! hash_equals($tokenEsperado, $tokenRecibido)) {
+            return response()->json([
+                'finalizado' => false,
+                'mensaje' => 'La solicitud requiere un token válido.',
+            ], 401);
         }
 
-        // Valida el cuerpo según los campos del contrato de notificaciones.
+        // Valida los campos que OpenBCB envía en la notificación.
         $validador = Validator::make($solicitud->all(), [
             'idQR' => ['required', 'string', 'max:100'],
             'idOrdenDestinatario' => ['required', 'string', 'max:100'],
@@ -43,14 +45,14 @@ class OpenBcbNotificacionController extends Controller
         if ($validador->fails()) {
             return response()->json([
                 'finalizado' => false,
-                'mensaje' => 'Los datos de la solicitud tienen errores.',
+                'mensaje' => 'Los datos de la notificación tienen errores.',
                 'errores' => array_values($validador->errors()->all()),
             ], 400);
         }
 
         $datos = $validador->validated();
 
-        // Busca el QR que OpenBCB identifica en la notificación.
+        // Busca el QR al que corresponde la notificación.
         $pagoOpenBcb = PagoOpenBcb::query()->where('codigo_qr', $datos['idQR'])->first();
 
         if (! $pagoOpenBcb) {
@@ -60,49 +62,71 @@ class OpenBcbNotificacionController extends Controller
             ], 403);
         }
 
-        DB::transaction(function () use ($pagoOpenBcb, $datos): void {
-            // Guarda la orden o actualiza la existente si OpenBCB reenvía el aviso.
-            $pagoOpenBcb->orden()->updateOrCreate(
-                ['codigo_orden_destinatario' => $datos['idOrdenDestinatario']],
-                [
-                    'cod_moneda' => $datos['codMoneda'],
-                    'importe' => $datos['importe'],
-                    'ci_nit_originante' => $datos['ciNitOriginante'] ?? null,
-                    'nombre_originante' => $datos['nombreOriginante'] ?? null,
-                    'cuenta_origen' => $datos['cuentaOrigen'] ?? null,
-                    'eif_origen' => $datos['eifOrigen'] ?? null,
-                    'estado' => $datos['estado'],
-                    'eif' => $datos['eif'] ?? null,
-                    'tipo_notificacion' => $datos['tipoNotificacion'] ?? null,
-                    'metadata' => $datos['metaData'] ?? null,
-                ]
+        // Acepta el aviso, pero no acredita pagos rechazados o no procesados.
+        if ($datos['estado'] !== 'PROCESADO') {
+            return response()->json([
+                'finalizado' => true,
+                'mensaje' => 'Notificación recibida; la operación no acredita el pago.',
+            ], 200);
+        }
+
+        // Consulta en OpenBCB el estado oficial del QR.
+        $respuestaQr = $openBcbGateway->consultarQrGateway($datos['idQR']);
+
+        // Busca en la respuesta oficial la misma orden que indica la notificación.
+        $ordenVerificada = collect(data_get($respuestaQr, 'datos.ordenes', []))
+            ->first(fn ($orden) =>
+                (string) data_get($orden, 'idOrdenDestinatario')
+                    === (string) $datos['idOrdenDestinatario']
+                && strtoupper(trim((string) data_get($orden, 'estado')))
+                    === 'PROCESADO'
             );
 
-            // Solo confirma el pago cuando OpenBCB informa PROCESADO.
-            if ($datos['estado'] !== 'PROCESADO') {
-                return;
-            }
+        // Deja el pago pendiente si OpenBCB aún no confirma esa orden.
+        if (! data_get($respuestaQr, 'finalizado', false) || ! $ordenVerificada) {
+            return response()->json([
+                'finalizado' => true,
+                'mensaje' => 'Notificación recibida; el pago queda pendiente de conciliación.',
+            ], 200);
+        }
 
-            // Bloquea el pago para evitar confirmarlo dos veces.
-            $pago = Pago::query()->lockForUpdate()->find($pagoOpenBcb->id_pago);
-
-            if (!$pago || $pago->fecha_validacion || round((float) $datos['importe'], 2) !== round((float) $pago->monto, 2) || mb_strtoupper(trim($datos['codMoneda']))
-                !== mb_strtoupper(trim((string) $pagoOpenBcb->cod_moneda))
-            ) {
-                return;
-            }
-
-            // Marca como pagado el pago y los certificados relacionados.
-            $pago->update(['fecha_validacion' => now()]);
-
-            $pago->certificados()->get()->each(fn (Certificado $certificado) => $certificado->marcarComoPagado());
+        // Guarda en la base de datos la orden que OpenBCB confirmó.
+        DB::transaction(function () use ($pagoOpenBcb, $ordenVerificada, $respuestaQr): void {
+            $pagoOpenBcb->ordenes()->updateOrCreate(
+                [
+                    'codigo_orden_destinatario' => data_get($ordenVerificada,'idOrdenDestinatario'),
+                ],
+                [
+                    'cod_moneda' => data_get($ordenVerificada, 'codMoneda'),
+                    'importe' => data_get($ordenVerificada, 'importe'),
+                    'fecha_operacion' => data_get(
+                        $ordenVerificada,
+                        'fecha',
+                        data_get($ordenVerificada, 'fechaOperacion')
+                    ),
+                    'ci_nit_originante' => data_get($ordenVerificada, 'ciNitOriginante'),
+                    'nombre_originante' => data_get($ordenVerificada, 'nombreOriginante'),
+                    'cuenta_origen' => data_get($ordenVerificada, 'cuentaOrigen'),
+                    'eif_origen' => data_get($ordenVerificada, 'eifOrigen'),
+                    'estado' => data_get($ordenVerificada, 'estado'),
+                    'eif' => data_get($ordenVerificada, 'eif'),
+                    'tipo_notificacion' => data_get($ordenVerificada, 'tipoNotificacion'),
+                    'metadata' => data_get(
+                        $ordenVerificada,
+                        'metaData',
+                        data_get($respuestaQr, 'datos.metaData')
+                    ),
+                ]
+            );
         });
 
-        // Confirma a OpenBCB que la notificación quedó recibida.
+        // Registra el pago confirmado y crea el seguimiento EN_REVISION del trámite
+        $pagoConfirmado = $confirmarPagoOpenBcb->confirmarPago($pagoOpenBcb,$ordenVerificada);
+
+        //  Informar a OpenBCB que el aviso fue recibido.
         return response()->json([
             'finalizado' => true,
-            'mensaje' => 'Operación ejecutada correctamente.',
-            'datos' => $datos,
+            'mensaje' => $pagoConfirmado ? 'Notificación recibida y pago confirmado.' : 'Notificación recibida; el pago local requiere conciliación.',
         ], 200);
     }
 }

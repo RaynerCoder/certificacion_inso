@@ -39,12 +39,26 @@ class PagoOpenBcb extends Model
         return $this->belongsTo(Pago::class, 'id_pago');
     }
 
-    // Relacion uno a uno (cada QR pagado tiene un solo registro de orden de pago)
-    public function orden()
+    // Relacion uno a muchos (un QR puede tener varias órdenes de pago)
+    public function ordenes()
     {
-        return $this->hasOne(
+        return $this->hasMany(
             PagoOpenBcbOrden::class,
             'id_pagos_openbcb'
         );
-    }    
+    }
+
+    // Determina si este QR está disponible, vencido o ya fue utilizado para confirmar el pago.
+    public function estadoParaPago(Pago $pago): string
+    {
+        if ($pago->fecha_validacion) {
+            return 'Utilizado';
+        }
+
+        if (! $this->fecha_vencimiento) {
+            return 'Sin vencimiento';
+        }
+
+        return $this->fecha_vencimiento->isFuture() ? 'Vigente' : 'Vencido';
+    }
 }

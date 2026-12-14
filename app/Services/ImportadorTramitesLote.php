@@ -246,17 +246,33 @@ class ImportadorTramitesLote
                         'id_usuario_anterior' => null,
                         'id_usuario_origen' => $usuario->id,
                         'id_usuario_siguiente' => $receptor->usuario->id,
-                        'estado' => 'ACTIVO',
+                        'estado' => 'EN_REVISION',
                     ]);
 
                     $certificado->update(['estado' => 'APROBADO']);
                     $seguimientoInicial->update([
                         'fecha_derivacion' => $momento,
-                        'fecha_final' => $momento,
                     ]);
 
-                    Seguimiento::create([
+                    // Registra que todos los requisitos ya cumplen antes del cierre del trámite importado.
+                    $seguimientoAprobado = Seguimiento::create([
                         'id_seguimiento_padre' => $seguimientoInicial->id,
+                        'id_certificado' => $certificado->id,
+                        'fecha_inicio' => $momento,
+                        'fecha_derivacion' => null,
+                        'fecha_final' => null,
+                        'descripcion_final' => null,
+                        'referencia' => 'Todos los requisitos cumplen; trámite pendiente de cierre.',
+                        'id_usuario_anterior' => $receptor->usuario->id,
+                        'id_usuario_origen' => $usuario->id,
+                        'id_usuario_siguiente' => $receptor->usuario->id,
+                        'estado' => 'APROBADO',
+                    ]);
+
+                    $seguimientoAprobado->update(['fecha_derivacion' => $momento]);
+
+                    Seguimiento::create([
+                        'id_seguimiento_padre' => $seguimientoAprobado->id,
                         'id_certificado' => $certificado->id,
                         'fecha_inicio' => $momento,
                         'fecha_derivacion' => $momento,
@@ -268,6 +284,9 @@ class ImportadorTramitesLote
                         'id_usuario_siguiente' => null,
                         'estado' => 'FINALIZADO',
                     ]);
+
+                    // El trámite importado ya está cerrado, por eso el certificado también queda FINALIZADO.
+                    $certificado->update(['estado' => 'FINALIZADO']);
 
                     $registrados[] = [
                         'id' => (int) $certificado->id,

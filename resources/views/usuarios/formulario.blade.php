@@ -1,5 +1,6 @@
 @php
     $esEdicion = $modo === 'editar';
+    $esCuentaPersona = $esCuentaPersona ?? false;
     $rolesParaSelector = $roles->map(fn ($rol) => [
         'id' => $rol->id,
         'name' => $rol->name,
@@ -174,6 +175,14 @@
     </div>
 </section>
 
+@if ($esCuentaPersona)
+    <section class="seg-card is-blue">
+        <div class="seg-card-body text-sm font-semibold text-slate-700">
+            Esta cuenta está vinculada a una persona registrada. Aquí se administran sus credenciales, estado, roles y permisos;
+            los datos personales se conservan en Personas y Empresas.
+        </div>
+    </section>
+@else
 <section class="seg-card is-emerald">
     <div class="seg-card-head">
         <div class="flex items-center gap-3">
@@ -327,6 +336,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <section class="seg-card is-emerald">
     <div class="seg-card-head">
@@ -432,6 +442,7 @@
         window.cargosFuncionarioSeleccionados = @json($cargosSeleccionados);
         window.cargosFuncionarioNuevos = @json($cargosNuevosSeleccionados);
         window.usuarioEstaEnEdicion = @json($esEdicion);
+        window.usuarioEsCuentaPersona = @json($esCuentaPersona);
 
         inicializarCargosFuncionario();
         inicializarAsignacionesSeguridad();
@@ -450,11 +461,16 @@
         const camposObligatorios = [
             { id: 'form_name', mensaje: 'Ingrese el nombre de usuario.' },
             { id: 'form_email', mensaje: 'Ingrese el correo de acceso.' },
-            { id: 'form_funcionario_nombres', mensaje: 'Ingrese los nombres del funcionario.' },
-            { id: 'form_funcionario_apellido_paterno', mensaje: 'Ingrese el apellido paterno.' },
-            { id: 'form_funcionario_ci', mensaje: 'Ingrese el CI.' },
-            { id: 'form_funcionario_genero', mensaje: 'Seleccione el genero.' },
         ];
+
+        if (!window.usuarioEsCuentaPersona) {
+            camposObligatorios.push(
+                { id: 'form_funcionario_nombres', mensaje: 'Ingrese los nombres del funcionario.' },
+                { id: 'form_funcionario_apellido_paterno', mensaje: 'Ingrese el apellido paterno.' },
+                { id: 'form_funcionario_ci', mensaje: 'Ingrese el CI.' },
+                { id: 'form_funcionario_genero', mensaje: 'Seleccione el genero.' },
+            );
+        }
 
         if (!window.usuarioEstaEnEdicion) {
             camposObligatorios.splice(2, 0,

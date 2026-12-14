@@ -23,6 +23,7 @@
 
 <section class="pago-modal" role="dialog" aria-modal="true" aria-labelledby="pagoModalTitulo"
     data-contenido-pago data-url-modal="{{ $urlContenidoModal }}">
+    
     <header class="pago-modal-header">
         <div>
             <span>Trámite seleccionado</span>

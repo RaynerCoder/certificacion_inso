@@ -579,7 +579,6 @@ class SeguimientoTable extends DataTableComponent
         $idsRemitentes = Seguimiento::query()
             ->where('id_usuario_siguiente', auth()->id())
             ->whereNull('fecha_derivacion')
-            ->where('estado', 'ACTIVO')
             ->whereNotNull('id_usuario_origen')
             ->distinct()
             ->pluck('id_usuario_origen');
@@ -703,9 +702,8 @@ class SeguimientoTable extends DataTableComponent
                     . ' WHERE asignacion_actual.id_certificado = certificados.id'
                     . ' AND asignacion_actual.id_usuario_siguiente = ?'
                     . ' AND asignacion_actual.fecha_derivacion IS NULL'
-                    . ' AND asignacion_actual.estado = ?'
                     . ' AND asignacion_actual.deleted_at IS NULL)',
-                [$idUsuarioActual, 'ACTIVO']
+                [$idUsuarioActual]
             );
 
             if (filled($filtros['derivado_por'] ?? null)) {
@@ -1189,14 +1187,20 @@ class SeguimientoTable extends DataTableComponent
         return $this->filtrarPorAreasResponsables($query);
     }
 
-    // Trámites para atender:
-    // Un trámite aparece aquí cuando el último movimiento activo apunta al usuario actual.
+    // Trámites para atender: muestra la asignación abierta más reciente dirigida al usuario actual.
     private function filtrarSolicitudesRecibidas(Builder $query): Builder
     {
         return $query->whereHas('certificado.seguimientos', function (Builder $consulta) {
             $consulta->where('id_usuario_siguiente', auth()->id())
                 ->whereNull('fecha_derivacion')
-                ->where('estado', 'ACTIVO');
+                ->whereRaw(
+                    'seguimientos.id = ('
+                        . 'SELECT MAX(asignacion_actual.id) FROM seguimientos AS asignacion_actual'
+                        . ' WHERE asignacion_actual.id_certificado = certificados.id'
+                        . ' AND asignacion_actual.id_usuario_siguiente IS NOT NULL'
+                        . ' AND asignacion_actual.fecha_derivacion IS NULL'
+                        . ' AND asignacion_actual.deleted_at IS NULL)'
+                );
         });
     }
 
@@ -1445,9 +1449,7 @@ class SeguimientoTable extends DataTableComponent
     private function movimientoActualDelTramite(Seguimiento $seguimiento): ?Seguimiento
     {
         $movimientoActivo = $seguimiento->certificado?->seguimientos
-            ?->filter(fn ($movimiento) => $movimiento->id_usuario_siguiente
-                && !$movimiento->fecha_derivacion
-                && $movimiento->estado === 'ACTIVO')
+            ?->filter(fn ($movimiento) => $movimiento->id_usuario_siguiente && !$movimiento->fecha_derivacion)
             ->sortByDesc('id')
             ->first();
 
@@ -1476,8 +1478,7 @@ class SeguimientoTable extends DataTableComponent
     {
         $movimientoActivo = $seguimiento->certificado?->seguimientos
             ?->filter(fn ($movimiento) => (int) $movimiento->id_usuario_siguiente === (int) auth()->id()
-                && !$movimiento->fecha_derivacion
-                && $movimiento->estado === 'ACTIVO')
+                && !$movimiento->fecha_derivacion)
             ->sortByDesc('id')
             ->first();
 

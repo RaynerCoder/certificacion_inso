@@ -6,8 +6,8 @@ use App\Models\Certificado;
 use App\Models\Pago;
 use App\Models\Procedencia;
 use App\Models\RequisitoCertificado;
+use App\Services\AccesoExpedienteService;
 use App\Services\ExpedienteTramiteService;
-use App\Services\GestionTramitadoresService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
@@ -16,8 +16,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class PagoController extends Controller
 {
     public function __construct(
-        private readonly GestionTramitadoresService $gestionTramitadores,
-        private readonly ExpedienteTramiteService $expedientesTramites
+        private readonly ExpedienteTramiteService $expedientesTramites,
+        private readonly AccesoExpedienteService $accesoExpedientes
     ) {}
 
     /**
@@ -25,7 +25,31 @@ class PagoController extends Controller
      */
     public function index()
     {
-        return view('pagos.index');
+        return view('pagos.index', [
+            'vistaPagos' => 'registrados',
+        ]);
+    }
+
+    // Abre la lista de pagos realizados mediante código QR.
+    public function qrIndex()
+    {
+        return view('pagos.index', [
+            'vistaPagos' => 'qr',
+        ]);
+    }
+
+    // Carga los registros QR y sus órdenes asociadas para mostrar el detalle técnico del QR.
+    public function showQr(Pago $pago)
+    {
+        abort_unless($pago->tipo_pago === 'QR', 404);
+
+        $pago->load([
+            'codigosQrOpenBcb' => fn ($consultaQr) => $consultaQr
+                ->with('ordenes')
+                ->orderByDesc('id'),
+        ]);
+
+        return view('pagos.qr-show', compact('pago'));
     }
 
     /**
@@ -144,12 +168,18 @@ class PagoController extends Controller
             'clientePersona.natural',
             'clientePersona.empresa',
             'funcionarioUsuario.funcionario.cargos',
+            'codigosQrOpenBcb' => fn ($consultaQr) => $consultaQr
+                ->withCount('ordenes')
+                ->orderByDesc('id'),
         ]);
         $certificado = $pago->certificados()
             ->with([
                 'tipoCertificado',
                 'beneficiario.natural',
                 'beneficiario.empresa',
+                'beneficiario.empresa.responsables.rol',
+                'tramitador.natural',
+                'tramitador.empresa',
             ])
             ->firstOrFail();
 
@@ -162,6 +192,34 @@ class PagoController extends Controller
                 $beneficiario?->natural?->apellido_paterno,
                 $beneficiario?->natural?->apellido_materno,
             ])));
+
+        $tramitador = $certificado->tramitador;
+        $nombreTramitador = $tramitador?->empresa?->razon_social
+            ?: trim(implode(' ', array_filter([
+                $tramitador?->natural?->nombres,
+                $tramitador?->natural?->apellido_paterno,
+                $tramitador?->natural?->apellido_materno,
+            ])));
+
+        $relacionesTramitador = $beneficiario?->empresa?->responsables ?? collect();
+        $rolesTramitador = $relacionesTramitador
+            ->filter(fn ($relacion) => (int) $relacion->id_persona === (int) $tramitador?->id
+                && in_array((string) $relacion->estado, ['1', 'ACTIVO'], true)
+                && $relacion->rol
+                && (string) $relacion->rol->estado === '1')
+            ->pluck('rol.slug')
+            ->filter()
+            ->unique();
+
+        $rolTramitador = match (true) {
+            ! $tramitador => 'Sin persona iniciadora registrada',
+            ! $esEmpresa && (int) $tramitador->id === (int) $beneficiario?->id => 'Titular del trámite',
+            $rolesTramitador->contains('solicitante') && $rolesTramitador->contains('tramitador') => 'Representante legal y tramitador autorizado',
+            $rolesTramitador->contains('solicitante') => 'Representante legal',
+            $rolesTramitador->contains('tramitador') => 'Tramitador autorizado',
+            default => 'Rol no registrado',
+        };
+
         $funcionario = $pago->funcionarioUsuario?->funcionario;
         $nombreFuncionario = $funcionario
             ? trim(implode(' ', array_filter([
@@ -177,6 +235,8 @@ class PagoController extends Controller
             'certificado' => $certificado,
             'nombreBeneficiario' => $nombreBeneficiario ?: 'Sin nombre registrado',
             'tipoBeneficiario' => $esEmpresa ? 'Empresa' : 'Persona natural',
+            'nombreTramitador' => $nombreTramitador ?: 'Sin representante o tramitador registrado',
+            'rolTramitador' => $rolTramitador,
             'nombreFuncionario' => $nombreFuncionario ?: 'Sin funcionario registrado',
             'cargoFuncionario' => $funcionario?->cargos?->pluck('nombre')->filter()->implode(', ') ?: 'Sin cargo registrado',
             'tieneComprobanteDisponible' => filled($rutaComprobante),
@@ -189,21 +249,8 @@ class PagoController extends Controller
     public function comprobante(Request $request, Pago $pago): BinaryFileResponse
     {
         $certificado = $pago->certificados()->firstOrFail();
-        $usuario = $request->user();
-        $puedeConsultarComoFuncionario = $usuario->puede([
-            'pagos.ver',
-            'pagos.validar',
-            'certificados.ver',
-            'seguimientos_tramite.ver',
-            'seguimientos_tramite.registrados',
-            'seguimientos_tramite.atender',
-            'seguimientos_tramite.gestionar',
-            'seguimientos_tramite.consulta_general',
-        ]);
-
         abort_unless(
-            $puedeConsultarComoFuncionario
-                || $this->gestionTramitadores->usuarioPuedeConsultarTramite($usuario, $certificado),
+            $this->accesoExpedientes->puedeConsultarComprobante($request->user(), $certificado),
             403,
             'No tiene permiso para consultar este comprobante.'
         );
@@ -223,6 +270,8 @@ class PagoController extends Controller
      */
     public function edit(Pago $pago)
     {
+        abort_if($pago->tipo_pago === 'QR', 403, 'Los pagos mediante QR son de solo consulta y no se pueden editar.');
+
         $pago->loadMissing([
             'clientePersona.natural',
             'clientePersona.empresa',
@@ -261,6 +310,8 @@ class PagoController extends Controller
      */
     public function update(Request $request, Pago $pago)
     {
+        abort_if($pago->tipo_pago === 'QR', 403, 'Los pagos mediante QR son de solo consulta y no se pueden editar.');
+
         $datos = $request->validate([
             'form_id_procedencia_pago' => ['required', 'exists:procedencias,id'],
             'form_tipo_pago' => ['required', Rule::in(array_keys(Pago::TIPOS_PAGOS))],

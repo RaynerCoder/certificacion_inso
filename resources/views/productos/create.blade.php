@@ -235,17 +235,6 @@
     <input type="hidden" name="form_bandeja" value="{{ $productoBandejaOrigen }}">
     <input type="hidden" name="form_retorno" value="{{ $productoRetornoSeguro }}">
 
-    @if ($tramiteOrigen ?? null)
-        <div class="mx-6 mt-5 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900">
-            <strong>Registro para el trámite {{ $tramiteOrigen->codigo }}.</strong>
-            @if ($tramiteOrigen->tipoCertificado?->modo_emision === 'POR_LOTE')
-                Cada fila de registro debe tener un número de lote: cada lote podrá emitir su propio certificado.
-            @else
-                Este tipo emite un único certificado para todo el trámite; los registros se conservarán como respaldo.
-            @endif
-        </div>
-    @endif
-
     <div class="producto-header">
         <div class="px-6 py-6">
             <div class="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
@@ -586,7 +575,8 @@
 
 {{-- MODAL: permite agregar temporalmente un ingrediente que no existe en el catálogo.
          La opción queda disponible en el formulario y se envía al controlador al guardar. --}}
-<div class="producto-modal" id="modalIngredienteProducto">
+<div class="producto-modal" id="modalIngredienteProducto"
+    data-url-consulta-formula="{{ route('productos_ingredientes_nuevos_consultar_formula_quimica') }}">
     <div class="producto-modal-card is-compact">
         <div class="producto-modal-head">
             <div class="producto-modal-title-row">
@@ -595,7 +585,7 @@
                 </span>
                 <div>
                     <h3 class="producto-modal-title">Nuevo ingrediente</h3>
-                    <p class="producto-modal-subtitle">Agregue un ingrediente temporal para usarlo en el producto.</p>
+                    <p class="producto-modal-subtitle">Busque su fórmula química o escríbala si no aparece.</p>
                 </div>
             </div>
         </div>
@@ -605,6 +595,28 @@
                 <label class="producto-field-label" for="modal_ingrediente_nombre">Nombre del ingrediente</label>
                 <input class="producto-input" id="modal_ingrediente_nombre" type="text"
                     placeholder="Ej: Glifosato">
+            </div>
+            <div>
+                <div class="flex items-center justify-between gap-3">
+                    <label class="producto-field-label !mb-0" for="modal_ingrediente_formula">
+                        Fórmula química
+                    </label>
+                    <button type="button" id="buscarFormulaQuimicaNuevoIngredienteModal"
+                        class="producto-btn producto-btn-secondary !min-h-0 !px-3 !py-2 !text-xs">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        Buscar fórmula
+                    </button>
+                </div>
+                <input class="producto-input mt-2" id="modal_ingrediente_formula" type="text"
+                    maxlength="255" autocomplete="off" spellcheck="false"
+                    placeholder="Ej.: C18H12Cl2N2O">
+                <p id="modalIngredienteFormulaEstado" class="producto-formula-modal-status" role="status" aria-live="polite">
+                    Busque la fórmula. Si no se encuentra, escríbala aquí.
+                </p>
+                <div class="producto-formula-manual-preview mt-2">
+                    <span>Vista previa de la fórmula</span>
+                    <strong id="modalIngredienteFormulaVistaPrevia"></strong>
+                </div>
             </div>
         </div>
 
@@ -629,7 +641,9 @@
                 </span>
                 <div>
                     <h3 class="producto-modal-title">Fórmula química encontrada</h3>
-                    <p class="producto-modal-subtitle">Verifique que corresponda al ingrediente seleccionado.</p>
+                    <p id="formulaQuimicaModalBusqueda" class="producto-modal-subtitle">
+                        Verifique que corresponda al ingrediente seleccionado.
+                    </p>
                 </div>
             </div>
         </div>
@@ -813,6 +827,7 @@
     let productoRegistroIndice = {{ $siguienteRegistro }};
 
     let productoRegistroEditandoId = null;
+    let productoFilaPresentacionEditando = null;
 
     let productoEtiquetaPreviewUrl = null;
     let productoEtiquetaOrigenActual = null;
@@ -928,6 +943,17 @@
     function normalizarTextoProducto(valor) {
         // ?? usa cadena vacía cuando valor es null/undefined; luego normaliza espacios.
         return String(valor ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    // NORMALIZA NOMBRES DE INGREDIENTES PARA EVITAR DUPLICADOS.
+    // Ignora mayúsculas, tildes y espacios repetidos al comparar catálogo y composición.
+    function normalizarNombreIngredienteProducto(valor) {
+        return String(valor ?? '')
+            .trim()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLocaleLowerCase('es')
+            .replace(/\s+/g, ' ');
     }
 
     // SINCRONIZA UN SELECT CON SU BUSCADOR VISUAL
@@ -2243,10 +2269,6 @@
         const select = document.getElementById('form_ingrediente_select');
         const porcentaje = document.getElementById('form_ingrediente_porcentaje');
         const estado = document.getElementById('form_ingrediente_estado');
-        const ingredienteId = select.value;
-        const opcionIngrediente = select.options[select.selectedIndex];
-        const ingredienteNombre = opcionIngrediente?.dataset.nombre || opcionIngrediente?.text || 'Sin nombre';
-        const ingredienteFormula = opcionIngrediente?.dataset.formulaQuimica?.trim() || '';
         const ingredienteValido = validarRequeridoProducto('form_ingrediente_select', 'Seleccione un ingrediente.');
         const porcentajeValido = validarNumeroProducto('form_ingrediente_porcentaje', 'Ingrese un porcentaje valido.',
             0, 100);
@@ -2255,11 +2277,102 @@
             return;
         }
 
-        if (!formulaQuimicaValidaProducto(ingredienteFormula)) {
-            marcarErrorProducto(
-                select,
-                'Defina la fórmula química antes de agregar el ingrediente.'
+        let ingredienteId = select.value;
+        let opcionIngrediente = select.options[select.selectedIndex];
+        let ingredienteNombre = opcionIngrediente?.dataset.nombre || opcionIngrediente?.text || 'Sin nombre';
+        let esIngredienteTemporal = /^TEMP-/.test(String(ingredienteId));
+
+        // Si el nombre temporal ya existe en el catálogo, continúa con la opción registrada.
+        if (esIngredienteTemporal) {
+            const nombreNormalizado = normalizarNombreIngredienteProducto(ingredienteNombre);
+            const opcionCatalogo = Array.from(select.options).find((opcion) =>
+                opcion.value && opcion.dataset.temporal !== '1' &&
+                normalizarNombreIngredienteProducto(opcion.dataset.nombre || opcion.textContent) === nombreNormalizado
             );
+
+            if (opcionCatalogo) {
+                select.value = opcionCatalogo.value;
+                sincronizarBuscadorProducto(select, opcionCatalogo.value);
+                actualizarDetalleIngredienteProducto();
+                ingredienteId = opcionCatalogo.value;
+                opcionIngrediente = opcionCatalogo;
+                ingredienteNombre = opcionCatalogo.dataset.nombre || opcionCatalogo.text;
+                esIngredienteTemporal = false;
+            }
+        }
+
+        // Si ya está en la composición, se conserva la fila y solo se actualiza su porcentaje.
+        const nombreNormalizado = normalizarNombreIngredienteProducto(ingredienteNombre);
+        const filaIngredienteExistente = Array.from(document.querySelectorAll(
+            '#tablaIngredientesProducto tr:not(#sinIngredientesProducto)'
+        )).find((fila) => normalizarNombreIngredienteProducto(
+            fila.querySelector('input[name$="[nombre]"]')?.value
+        ) === nombreNormalizado);
+
+        if (filaIngredienteExistente) {
+            const porcentajeGuardado = filaIngredienteExistente.querySelector('input[name$="[porcentaje]"]');
+            const porcentajeVisible = filaIngredienteExistente.querySelector('.producto-ingredient-percentage');
+
+            if (porcentajeGuardado && porcentajeVisible) {
+                const porcentajeNuevo = Number(porcentaje.value);
+                const porcentajeActual = Number(porcentajeGuardado.value);
+
+                if (porcentajeNuevo === porcentajeActual) {
+                    porcentaje.value = '';
+                    limpiarErrorProducto(porcentaje);
+                    notificarProducto('info', 'Porcentaje sin cambios',
+                        'Este ingrediente ya tiene ese porcentaje. Ingrese otro valor para actualizarlo.');
+                    return;
+                }
+
+                porcentajeGuardado.value = porcentaje.value;
+                porcentajeVisible.textContent = `${formatearPorcentajeIngrediente(porcentaje.value)}%`;
+
+                // Mantiene seleccionado el ingrediente que ya pertenece a la composición.
+                const idIngredienteGuardado = filaIngredienteExistente
+                    .querySelector('input[name$="[id_ingrediente]"]')?.value;
+                const opcionGuardada = Array.from(select.options).find((opcion) =>
+                    opcion.value === idIngredienteGuardado
+                );
+
+                if (opcionGuardada) {
+                    select.value = opcionGuardada.value;
+                    sincronizarBuscadorProducto(select, opcionGuardada.value);
+                    actualizarDetalleIngredienteProducto();
+                }
+
+                porcentaje.value = '';
+                limpiarErrorProducto(porcentaje);
+                actualizarTotalPorcentajeIngredientesProducto();
+                actualizarNombreTecnicoProducto();
+                actualizarResumenProducto();
+                notificarProducto('success', 'Porcentaje actualizado',
+                    `El ingrediente ya estaba agregado. Se actualizó a ${formatearPorcentajeIngrediente(porcentajeGuardado.value)}%.`);
+                return;
+            }
+        }
+
+        let ingredienteFormula = opcionIngrediente?.dataset.formulaQuimica?.trim() || '';
+
+        // Los ingredientes nuevos aún no tienen fórmula en el catálogo: toma la fórmula manual escrita en este paso.
+        if (esIngredienteTemporal && !ingredienteFormula) {
+            const formulaManual = normalizarFormulaQuimicaProducto(
+                document.getElementById('form_formula_quimica_manual')?.value || ''
+            );
+
+            if (formulaQuimicaValidaProducto(formulaManual)) {
+                ingredienteFormula = formulaManual;
+                opcionIngrediente.dataset.formulaQuimica = formulaManual;
+            }
+        }
+
+        if (!formulaQuimicaValidaProducto(ingredienteFormula)) {
+            const campoFormula = document.getElementById('form_formula_quimica_manual');
+            const formulaVisible = campoFormula && !campoFormula.closest('[hidden]');
+            const campoError = esIngredienteTemporal && formulaVisible ? campoFormula : select;
+            marcarErrorProducto(campoError, esIngredienteTemporal
+                ? 'Ingrese una fórmula química válida antes de agregar el ingrediente nuevo.'
+                : 'Defina la fórmula química antes de agregar el ingrediente.');
             return;
         }
 
@@ -2310,7 +2423,7 @@
 
 
     // FORMATEA EL PORCENTAJE DE UN INGREDIENTE
-    // evita decimales innecesarios y conserva hasta cinco decimales cuando existen.
+    // muestra al menos dos decimales y conserva hasta cinco cuando el valor lo necesita.
     function formatearPorcentajeIngrediente(valor) {
         const porcentaje = Number(valor);
 
@@ -2319,7 +2432,7 @@
         }
 
         return porcentaje.toLocaleString('es-BO', {
-            minimumFractionDigits: 0,
+            minimumFractionDigits: 2,
             maximumFractionDigits: 5,
         });
     }
@@ -2379,9 +2492,7 @@
             guardarPresentacionNuevaProducto(datosPreparados);
         }
 
-        document
-            .getElementById('tablaRegistrosPresentacionesProducto')
-            .appendChild(crearFilaPresentacionProducto(datosPreparados));
+        colocarFilaPresentacionProducto(crearFilaPresentacionProducto(datosPreparados));
 
         guardarEtiquetaPresentacionProducto(datosPreparados);
         limpiarFormularioRegistroPresentacionProducto(datosPreparados, false);
@@ -2434,9 +2545,7 @@
 
         const fila = crearFilaRegistroProducto(datosPreparados);
 
-        document
-            .getElementById('tablaRegistrosPresentacionesProducto')
-            .appendChild(fila);
+        colocarFilaPresentacionProducto(fila);
 
         guardarEtiquetaPresentacionProducto(datosPreparados);
 
@@ -2826,6 +2935,22 @@
         return fila;
     }
 
+    // Inserta las filas nuevas al final; cuando se está editando, reemplaza el marcador
+    // para conservar exactamente la posición que tenía la fila original.
+    function colocarFilaPresentacionProducto(fila) {
+        const tabla = document.getElementById('tablaRegistrosPresentacionesProducto');
+        const marcador = productoFilaPresentacionEditando;
+
+        if (marcador?.parentElement === tabla) {
+            marcador.replaceWith(fila);
+            productoFilaPresentacionEditando = null;
+        } else {
+            tabla?.appendChild(fila);
+        }
+
+        reenumerarFilasProducto('tablaRegistrosPresentacionesProducto', 'sinRegistrosPresentacionesProducto');
+    }
+
     // GUARDA LA ETIQUETA DE LA PRESENTACIÓN
     // mueve la imagen al bloque oculto para enviarla una sola vez al controlador.
     function guardarEtiquetaPresentacionProducto(datos) {
@@ -2944,6 +3069,12 @@
             return;
         }
 
+        if (productoFilaPresentacionEditando?.isConnected) {
+            notificarProducto('warning', 'Edición pendiente',
+                'Agregue primero los cambios de la fila que ya está editando.');
+            return;
+        }
+
         const indicePresentacion = fila.dataset.presentacionIndice;
         const presentacionOculta = document.getElementById(`presentacion_oculta_${indicePresentacion}`);
         // busca primero el dato dentro de la fila visible; si no está, lo busca en los inputs ocultos de la presentación.
@@ -3053,6 +3184,13 @@
             };
         }
 
+        const marcadorEdicion = document.createElement('tr');
+        marcadorEdicion.dataset.presentacionEdicionMarcador = '1';
+        marcadorEdicion.innerHTML = `
+            <td colspan="6">Edición en curso. Al agregar los cambios, esta fila conservará su posición.</td>
+        `;
+        fila.replaceWith(marcadorEdicion);
+        productoFilaPresentacionEditando = marcadorEdicion;
         quitarFilaProducto(boton);
 
         if (inputEtiquetaConArchivo) {
@@ -3122,7 +3260,9 @@
         }
 
         const textoBuscado = normalizarTextoProducto(buscador?.value || '');
-        const filas = Array.from(tabla.querySelectorAll('tr:not(#sinRegistrosPresentacionesProducto)'));
+        const filas = Array.from(tabla.querySelectorAll(
+            'tr:not(#sinRegistrosPresentacionesProducto):not([data-presentacion-edicion-marcador])'
+        ));
         let filasVisibles = 0;
 
         filas.forEach((fila) => {
@@ -3162,9 +3302,15 @@
     // RENUMERA LAS FILAS VISIBLES DE UNA TABLA
     // idTabla indica qué tabla recorrer e idFilaVacia identifica la fila informativa que debe ignorarse.
     function reenumerarFilasProducto(idTabla, idFilaVacia) {
-        document.querySelectorAll(`#${idTabla} tr:not(#${idFilaVacia})`).forEach((fila, indice) => {
+        let correlativo = 0;
+
+        document.querySelectorAll(`#${idTabla} tr:not(#${idFilaVacia})`).forEach((fila) => {
+            if (fila.hasAttribute('data-presentacion-edicion-marcador')) {
+                return;
+            }
+
             if (fila.children[0]) {
-                fila.children[0].textContent = indice + 1;
+                fila.children[0].textContent = ++correlativo;
             }
         });
     }
@@ -3183,6 +3329,15 @@
         }
 
         limpiarModalProducto(modal);
+        const estadoFormula = modal.querySelector('#modalIngredienteFormulaEstado');
+        if (estadoFormula) {
+            estadoFormula.textContent = 'Busque la fórmula. Si no se encuentra, escríbala aquí.';
+            estadoFormula.dataset.estado = '';
+        }
+        mostrarVistaPreviaFormulaIngredienteModal(
+            modal.querySelector('#modalIngredienteFormulaVistaPrevia'),
+            ''
+        );
         // is-open es la clase CSS utilizada por esta vista para hacer visible el modal.
         modal.classList.add('is-open');
     }
@@ -3225,6 +3380,7 @@
     function agregarOpcionTemporalProducto(idModal, idSelect, idInput) {
         const input = document.getElementById(idInput);
         const select = document.getElementById(idSelect);
+        const modal = document.getElementById(idModal);
         const textoBase = input?.value.trim() || '';
 
         if (!textoBase || !select) {
@@ -3321,14 +3477,33 @@
         }
 
         if (idSelect === 'form_ingrediente_select') {
-            const normalizar = (valor) => String(valor || '').trim().toLocaleUpperCase('es');
-            const nombreRepetido = Array.from(select.options).some((opcion) =>
-                opcion.value && opcion.dataset.temporal !== '1' &&
-                normalizar(opcion.dataset.nombre || opcion.textContent) === normalizar(textoBase)
+            const nombreNormalizado = normalizarNombreIngredienteProducto(textoBase);
+            const opcionExistente = Array.from(select.options).find((opcion) =>
+                opcion.value &&
+                normalizarNombreIngredienteProducto(opcion.dataset.nombre || opcion.textContent) === nombreNormalizado
             );
 
-            if (nombreRepetido) {
-                marcarErrorProducto(input, 'Ya existe un ingrediente con ese nombre. Selecciónelo del listado.');
+            if (opcionExistente) {
+                // Reutiliza una opción de catálogo o temporal en vez de crear otro ingrediente con el mismo nombre.
+                select.value = opcionExistente.value;
+                sincronizarBuscadorProducto(select, opcionExistente.value);
+                limpiarErrorProducto(input);
+                limpiarErrorProducto(select);
+                cerrarModalProducto(idModal);
+                actualizarDetalleIngredienteProducto();
+                actualizarResumenProducto();
+                notificarProducto('info', 'Ingrediente existente',
+                    'Ya existe un ingrediente con ese nombre. Se seleccionó para continuar con su porcentaje.');
+                return;
+            }
+
+            // La fórmula se valida antes de crear una opción temporal para evitar ingredientes incompletos.
+            const campoFormula = modal?.querySelector('#modal_ingrediente_formula');
+            const formulaQuimica = normalizarFormulaQuimicaProducto(campoFormula?.value || '');
+
+            if (!formulaQuimicaValidaProducto(formulaQuimica)) {
+                marcarErrorProducto(campoFormula, 'Busque o escriba una fórmula química válida.');
+                campoFormula?.focus();
                 return;
             }
         }
@@ -3415,6 +3590,9 @@
 
         if (idSelect === 'form_ingrediente_select') {
             opcion.dataset.nombre = textoBase;
+            opcion.dataset.formulaQuimica = normalizarFormulaQuimicaProducto(
+                modal?.querySelector('#modal_ingrediente_formula')?.value || ''
+            );
             opcion.dataset.composicion = '';
         }
 
@@ -3640,6 +3818,20 @@
         }
     }
 
+    // Muestra la fórmula del modal con subíndices y deja vacío el espacio cuando aún no hay valor.
+    function mostrarVistaPreviaFormulaIngredienteModal(elemento, formula) {
+        if (!elemento) {
+            return;
+        }
+
+        if (!String(formula || '').trim()) {
+            elemento.textContent = '';
+            return;
+        }
+
+        mostrarFormulaQuimicaProducto(elemento, formula);
+    }
+
     function ocultarIngresoFormulaQuimicaManualProducto() {
         const bloque = document.getElementById('ingresoFormulaQuimicaManualProducto');
         const campo = document.getElementById('form_formula_quimica_manual');
@@ -3673,10 +3865,20 @@
     }
 
     function previsualizarFormulaQuimicaManualProducto() {
+        const select = document.getElementById('form_ingrediente_select');
+        const opcion = select?.options[select.selectedIndex];
+        const formulaManual = document.getElementById('form_formula_quimica_manual')?.value || '';
+
         mostrarFormulaQuimicaProducto(
             document.getElementById('formulaQuimicaManualVistaPrevia'),
-            document.getElementById('form_formula_quimica_manual')?.value || ''
+            formulaManual
         );
+
+        // Habilita agregar solo para una fórmula manual válida de un ingrediente nuevo temporal.
+        const formulaParaAgregar = /^TEMP-/.test(String(select?.value || ''))
+            ? formulaManual
+            : opcion?.dataset.formulaQuimica || '';
+        actualizarDisponibilidadAgregarIngredienteProducto(formulaParaAgregar);
     }
 
     // MUESTRA LA FÓRMULA YA VERIFICADA DEL INGREDIENTE SELECCIONADO.
@@ -3706,14 +3908,10 @@
         if (!esIngredienteExistente) {
             mostrarFormulaQuimicaProducto(valorFormula, formula);
             ayuda.textContent = formula
-                ? 'Fórmula química manual preparada para el ingrediente nuevo.'
-                : 'Ingrese la fórmula química manual antes de agregar el ingrediente nuevo.';
+                ? 'Fórmula preparada desde el modal de nuevo ingrediente.'
+                : 'Complete la fórmula desde el modal de nuevo ingrediente.';
+            // Los ingredientes temporales se crean con su fórmula en el modal; el paso conserva solo la selección.
             boton.hidden = true;
-            if (!formula) {
-                mostrarIngresoFormulaQuimicaManualProducto(
-                    'Ingrese la fórmula verificada del ingrediente nuevo. Se guardará junto con el producto.'
-                );
-            }
             return;
         }
 
@@ -3734,14 +3932,104 @@
         return plantilla.replace('__INGREDIENTE__', encodeURIComponent(idIngrediente));
     }
 
+    // Devuelve el endpoint que busca la fórmula por nombre para ingredientes aún no registrados.
+    function urlFormulaQuimicaIngredienteNuevoProducto() {
+        return document.getElementById('detalleFormulaQuimicaIngredienteProducto')?.dataset.urlConsultaNuevo || '';
+    }
+
+    // Busca la fórmula desde el modal de ingrediente nuevo y la deja en el campo editable.
+    // La búsqueda solo propone un valor; el usuario lo revisa antes de agregarlo al formulario.
+    async function consultarFormulaQuimicaNuevoIngredienteModal() {
+        const modal = document.getElementById('modalIngredienteProducto');
+        const campoNombre = modal?.querySelector('#modal_ingrediente_nombre');
+        const campoFormula = modal?.querySelector('#modal_ingrediente_formula');
+        const estado = modal?.querySelector('#modalIngredienteFormulaEstado');
+        const boton = modal?.querySelector('#buscarFormulaQuimicaNuevoIngredienteModal');
+        const nombre = String(campoNombre?.value || '').trim();
+
+        if (!nombre || !campoFormula || !estado || !boton) {
+            marcarErrorProducto(campoNombre, 'Ingrese el nombre del ingrediente antes de buscar su fórmula.');
+            campoNombre?.focus();
+            return;
+        }
+
+        const contenidoBoton = boton.innerHTML;
+        boton.disabled = true;
+        boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Buscando...';
+        estado.textContent = 'Consultando la fuente química...';
+        estado.dataset.estado = 'buscando';
+
+        try {
+            const respuesta = await fetch(modal.dataset.urlConsultaFormula || '', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                },
+                body: JSON.stringify({ nombre }),
+            });
+            const resultado = await respuesta.json().catch(() => ({}));
+
+            // Descarta una respuesta antigua si el nombre cambió mientras la consulta estaba en curso.
+            if (String(campoNombre.value || '').trim() !== nombre) {
+                return;
+            }
+
+            if (resultado.encontrada && formulaQuimicaValidaProducto(resultado.formula_quimica)) {
+                campoFormula.value = normalizarFormulaQuimicaProducto(resultado.formula_quimica);
+                mostrarVistaPreviaFormulaIngredienteModal(
+                    modal.querySelector('#modalIngredienteFormulaVistaPrevia'),
+                    campoFormula.value
+                );
+                limpiarErrorProducto(campoFormula);
+                const avisoTraduccion = resultado.nombre_buscado_ingles
+                    ? ` Búsqueda en inglés: ${resultado.nombre_buscado_ingles}.`
+                    : '';
+                estado.textContent = `Fórmula encontrada. Revísela; también puede corregirla antes de agregar.${avisoTraduccion}`;
+                estado.dataset.estado = 'encontrada';
+                return;
+            }
+
+            if (!respuesta.ok && !resultado.permite_formula_manual) {
+                throw new Error(resultado.message || 'No fue posible consultar la fuente química.');
+            }
+
+            estado.textContent = resultado.message ||
+                'No se encontró una fórmula verificable. Escríbala en el campo de abajo.';
+            estado.dataset.estado = respuesta.ok ? 'manual' : 'error';
+            campoFormula.focus();
+        } catch (error) {
+            estado.textContent = `${error.message} Puede escribir la fórmula manualmente.`;
+            estado.dataset.estado = 'error';
+            campoFormula.focus();
+        } finally {
+            boton.disabled = false;
+            boton.innerHTML = contenidoBoton;
+        }
+    }
+
+    // Busca por ID si el ingrediente existe o por nombre si todavía es temporal.
     async function consultarFormulaQuimicaIngredienteProducto() {
         const select = document.getElementById('form_ingrediente_select');
         const opcion = select?.options[select.selectedIndex];
         const boton = document.getElementById('buscarFormulaQuimicaIngredienteProducto');
         const idIngrediente = String(select?.value || '');
 
-        if (!/^\d+$/.test(idIngrediente) || !opcion || !boton) {
-            notificarProducto('info', 'Seleccione un ingrediente', 'Seleccione primero un ingrediente registrado.');
+        if (!idIngrediente || !opcion || !boton) {
+            notificarProducto(
+                'info',
+                'Seleccione un ingrediente',
+                'Elija una opción del listado o agréguela con «+ Nuevo ingrediente».',
+            );
+            return;
+        }
+
+        const esIngredienteTemporal = /^TEMP-/.test(idIngrediente);
+
+        if (!esIngredienteTemporal && !/^\d+$/.test(idIngrediente)) {
+            notificarProducto('info', 'Seleccione un ingrediente', 'Elija un ingrediente registrado del listado.');
             return;
         }
 
@@ -3750,14 +4038,21 @@
         boton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Buscando...';
 
         try {
+            const urlConsulta = esIngredienteTemporal
+                ? urlFormulaQuimicaIngredienteNuevoProducto()
+                : urlFormulaQuimicaIngredienteProducto('consultar', idIngrediente);
             const respuesta = await fetch(
-                urlFormulaQuimicaIngredienteProducto('consultar', idIngrediente), {
+                urlConsulta, {
                     method: 'POST',
                     headers: {
                         Accept: 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                        ...(esIngredienteTemporal ? { 'Content-Type': 'application/json' } : {}),
                     },
+                    ...(esIngredienteTemporal
+                        ? { body: JSON.stringify({ nombre: opcion.dataset.nombre || opcion.text.trim() }) }
+                        : {}),
                 }
             );
             const resultado = await respuesta.json().catch(() => ({}));
@@ -3790,7 +4085,12 @@
 
             const modal = document.getElementById('modalFormulaQuimicaIngredienteProducto');
             modal.dataset.ingredienteId = idIngrediente;
+            modal.dataset.formulaQuimica = resultado.formula_quimica || '';
+            modal.dataset.ingredienteTemporal = esIngredienteTemporal ? '1' : '0';
             document.getElementById('formulaQuimicaModalIngrediente').textContent = opcion.dataset.nombre || opcion.text;
+            document.getElementById('formulaQuimicaModalBusqueda').textContent = resultado.nombre_buscado_ingles
+                ? `PubChem encontró esta fórmula buscando el nombre en inglés ${resultado.nombre_buscado_ingles}. Verifique que corresponda al ingrediente.`
+                : 'Verifique que corresponda al ingrediente seleccionado.';
             mostrarFormulaQuimicaProducto(
                 document.getElementById('formulaQuimicaModalValor'),
                 resultado.formula_quimica || ''
@@ -3809,6 +4109,26 @@
         const modal = document.getElementById('modalFormulaQuimicaIngredienteProducto');
         const idIngrediente = String(modal?.dataset.ingredienteId || '');
         const boton = modal?.querySelector('.producto-btn-primary');
+
+        // Para TEMP-* la consulta fue por nombre y solo se conserva en el formulario hasta guardarlo.
+        if (/^TEMP-/.test(idIngrediente) && modal?.dataset.ingredienteTemporal === '1') {
+            const select = document.getElementById('form_ingrediente_select');
+            const opcion = Array.from(select?.options || [])
+                .find((elemento) => elemento.value === idIngrediente);
+            const formula = modal.dataset.formulaQuimica || '';
+
+            if (!opcion || !formulaQuimicaValidaProducto(formula)) {
+                notificarProducto('error', 'No se pudo usar la fórmula', 'Vuelva a buscar la fórmula del ingrediente.');
+                return;
+            }
+
+            opcion.dataset.formulaQuimica = normalizarFormulaQuimicaProducto(formula);
+            actualizarFormulaIngredienteSeleccionadoProducto();
+            cerrarModalProducto('modalFormulaQuimicaIngredienteProducto');
+            notificarProducto('success', 'Fórmula preparada',
+                'La fórmula se guardará junto con el producto al finalizar el registro.');
+            return;
+        }
 
         if (!/^\d+$/.test(idIngrediente) || !boton) {
             return;
@@ -4041,6 +4361,47 @@
                     </div>
                     <div class="producto-review-list">
                         ${contenidoSeguro}
+                    </div>
+                </section>
+            `;
+    }
+
+    // CREA UN BLOQUE TEMÁTICO DENTRO DE DATOS GENERALES.
+    // Reúne campos relacionados sin cambiar los valores ni las reglas del formulario.
+    function bloqueDatosGeneralesResumenProducto(titulo, filas) {
+        const filasSeguras = Array.isArray(filas) ? filas.join('') : (filas || '');
+
+        return `
+                <section class="producto-review-general-block">
+                    <h5>${escaparHtmlProducto(titulo)}</h5>
+                    <dl class="producto-review-general-list">
+                        ${filasSeguras}
+                    </dl>
+                </section>
+            `;
+    }
+
+    // PRESENTA DATOS GENERALES EN DOS COLUMNAS CON GRUPOS TEMÁTICOS.
+    // Se usa la misma vista para registrar y editar productos; las otras secciones conservan su diseño.
+    function grupoDatosGeneralesResumenProducto(columnaIzquierda, columnaDerecha) {
+        const contenidoIzquierdo = Array.isArray(columnaIzquierda) ? columnaIzquierda.join('') : '';
+        const contenidoDerecho = Array.isArray(columnaDerecha) ? columnaDerecha.join('') : '';
+
+        return `
+                <section class="producto-review-section producto-review-general-section">
+                    <div class="producto-review-section-head">
+                        <div class="producto-review-section-heading">
+                            <span class="producto-review-section-number">1</span>
+                            <h4>Datos generales</h4>
+                        </div>
+                    </div>
+                    <div class="producto-review-general-layout">
+                        <div class="producto-review-general-column">
+                            ${contenidoIzquierdo}
+                        </div>
+                        <div class="producto-review-general-column">
+                            ${contenidoDerecho}
+                        </div>
                     </div>
                 </section>
             `;
@@ -4480,76 +4841,112 @@
         const presentaciones = gruposPorIndiceResumenProducto('presentaciones');
         const registros = gruposPorIndiceResumenProducto('registros');
 
-        const datosProducto = [
+        const datosIdentificacion = [
             itemResumenProducto('Código', valorResumenProducto('#form_codigo')),
             itemResumenProducto('Nombre comercial', valorResumenProducto('#form_nombre_comercial')),
             itemResumenProducto('Tipo de producto', textoSelectProducto('form_tipo_producto')),
             itemResumenProducto('Nombre técnico', valorResumenProducto('#form_nombre_tecnico')),
-            itemResumenProducto('Importador', textoSelectProducto('form_id_importador_persona')),
+        ];
+        const datosOrigenImportador = [
             itemResumenProducto('País', textoSelectProducto('form_id_territorio_pais')),
+            itemResumenProducto('Importador', textoSelectProducto('form_id_importador_persona')),
+        ];
+        const datosFabricante = [];
+        const datosClasificacionQuimica = [];
+        const datosToxicologia = [
+            itemResumenProducto(
+                'Observación toxicológica de muestra',
+                valorResumenProducto('#form_observacion_toxicologica_muestra')
+            ),
         ];
 
         if (fabricanteNuevo) {
             const razonSocialTemporal = valorResumenProducto('#form_fabricante_temporal_razon_social');
             const nombreTemporal = valorResumenProducto('#form_fabricante_temporal_nombre');
 
-            datosProducto.push(itemResumenProducto('Fabricante', razonSocialTemporal || nombreTemporal));
+            datosFabricante.push(itemResumenProducto('Fabricante', razonSocialTemporal || nombreTemporal));
 
             if (
                 nombreTemporal &&
                 normalizarTextoProducto(nombreTemporal) !== normalizarTextoProducto(razonSocialTemporal)
             ) {
-                datosProducto.push(itemResumenProducto('Nombre del fabricante', nombreTemporal));
+                datosFabricante.push(itemResumenProducto('Nombre del fabricante', nombreTemporal));
             }
 
-            datosProducto.push(itemResumenProducto(
+            datosFabricante.push(itemResumenProducto(
                 'Descripción del fabricante',
                 valorResumenProducto('#form_fabricante_temporal_descripcion')
             ));
         } else {
-            datosProducto.push(itemResumenProducto(
+            datosFabricante.push(itemResumenProducto(
                 'Fabricante',
-                fabricanteVisible
+                fabricanteRazonSocial || fabricanteNombre || fabricanteVisible
+            ));
+
+            if (
+                fabricanteNombre &&
+                normalizarTextoProducto(fabricanteNombre) !== normalizarTextoProducto(fabricanteRazonSocial)
+            ) {
+                datosFabricante.push(itemResumenProducto('Nombre del fabricante', fabricanteNombre));
+            }
+
+            datosFabricante.push(itemResumenProducto(
+                'Descripción del fabricante',
+                fabricanteOpcion?.dataset.descripcion || ''
             ));
         }
 
         if (clasificacionQuimicaNueva) {
-            datosProducto.push(itemResumenProducto(
+            datosClasificacionQuimica.push(itemResumenProducto(
                 'Clasificación química',
                 valorResumenProducto('#form_clasificacion_quimica_temporal_nombre')
             ));
-            datosProducto.push(itemResumenProducto(
+            datosClasificacionQuimica.push(itemResumenProducto(
                 'Descripción química',
                 valorResumenProducto('#form_clasificacion_quimica_temporal_descripcion')
             ));
         } else {
-            datosProducto.push(itemResumenProducto(
+            datosClasificacionQuimica.push(itemResumenProducto(
                 'Clasificación química',
                 textoSelectProducto('form_id_clasificacion_quimica')
             ));
+            datosClasificacionQuimica.push(itemResumenProducto(
+                'Descripción química',
+                clasificacionQuimicaOpcion?.dataset.descripcion || ''
+            ));
         }
 
-        datosProducto.push(itemResumenProducto(
-            'Observación toxicológica de muestra',
-            valorResumenProducto('#form_observacion_toxicologica_muestra'),
-            true
-        ));
-
         if (clasificacionToxicologicaNueva) {
-            datosProducto.push(itemResumenProducto(
+            datosToxicologia.push(itemResumenProducto(
                 'Clasificación toxicológica',
                 valorResumenProducto('#form_clasificacion_toxicologica_temporal_codigo')
             ));
-            datosProducto.push(itemResumenProducto(
+            datosToxicologia.push(itemResumenProducto(
                 'Descripción toxicológica',
                 valorResumenProducto('#form_clasificacion_toxicologica_temporal_descripcion')
             ));
         } else {
-            datosProducto.push(itemResumenProducto(
+            datosToxicologia.push(itemResumenProducto(
                 'Clasificación toxicológica',
-                textoSelectProducto('form_id_clasificacion_toxicologica')
+                clasificacionToxicologicaOpcion?.dataset.codigo ||
+                    textoSelectProducto('form_id_clasificacion_toxicologica')
+            ));
+            datosToxicologia.push(itemResumenProducto(
+                'Descripción toxicológica',
+                clasificacionToxicologicaOpcion?.dataset.descripcion || ''
             ));
         }
+
+        // Clasificación química y toxicología se mantienen en bloques distintos para facilitar su lectura.
+        const bloquesDatosGeneralesIzquierda = [
+            bloqueDatosGeneralesResumenProducto('Producto', datosIdentificacion),
+            bloqueDatosGeneralesResumenProducto('Origen e importador', datosOrigenImportador),
+            bloqueDatosGeneralesResumenProducto('Fabricante', datosFabricante),
+        ];
+        const bloquesDatosGeneralesDerecha = [
+            bloqueDatosGeneralesResumenProducto('Clasificación química', datosClasificacionQuimica),
+            bloqueDatosGeneralesResumenProducto('Toxicología', datosToxicologia),
+        ];
 
         const filasIngredientes = Object.entries(ingredientes).map(([indice, ingrediente]) => {
             const nombre = ingrediente.nombre || textoResumenProducto(ingrediente.id_ingrediente);
@@ -4564,10 +4961,9 @@
         });
 
         destino.innerHTML = [
-            grupoResumenProducto(
-                'Datos generales',
-                datosProducto.join(''),
-                '1'
+            grupoDatosGeneralesResumenProducto(
+                bloquesDatosGeneralesIzquierda,
+                bloquesDatosGeneralesDerecha
             ),
             grupoResumenProducto(
                 `Ingredientes (${Object.keys(ingredientes).length})`,
@@ -4899,6 +5295,38 @@
             actualizarDetalleIngredienteProducto);
         document.getElementById('buscarFormulaQuimicaIngredienteProducto')?.addEventListener('click',
             consultarFormulaQuimicaIngredienteProducto);
+        document.getElementById('buscarFormulaQuimicaNuevoIngredienteModal')?.addEventListener('click',
+            consultarFormulaQuimicaNuevoIngredienteModal);
+        document.getElementById('modal_ingrediente_nombre')?.addEventListener('input', () => {
+            const campoFormula = document.getElementById('modal_ingrediente_formula');
+            const estado = document.getElementById('modalIngredienteFormulaEstado');
+
+            // Evita que una fórmula buscada para otro nombre se reutilice accidentalmente.
+            if (campoFormula) {
+                campoFormula.value = '';
+                limpiarErrorProducto(campoFormula);
+            }
+            mostrarVistaPreviaFormulaIngredienteModal(
+                document.getElementById('modalIngredienteFormulaVistaPrevia'),
+                ''
+            );
+            if (estado) {
+                estado.textContent = 'Busque la fórmula. Si no se encuentra, escríbala aquí.';
+                estado.dataset.estado = '';
+            }
+        });
+        document.getElementById('modal_ingrediente_formula')?.addEventListener('input', (evento) => {
+            limpiarErrorProducto(evento.currentTarget);
+            mostrarVistaPreviaFormulaIngredienteModal(
+                document.getElementById('modalIngredienteFormulaVistaPrevia'),
+                evento.currentTarget.value
+            );
+            const estado = document.getElementById('modalIngredienteFormulaEstado');
+            if (estado && estado.dataset.estado !== 'buscando') {
+                estado.textContent = 'Fórmula escrita manualmente. Verifique su exactitud antes de agregar.';
+                estado.dataset.estado = 'manual';
+            }
+        });
         document.getElementById('form_formula_quimica_manual')?.addEventListener('input',
             previsualizarFormulaQuimicaManualProducto);
         actualizarDetalleIngredienteProducto();

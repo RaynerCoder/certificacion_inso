@@ -47,7 +47,9 @@
                     @endif
                     @foreach ($fabricantesCatalogo as $fabricante)
                         <option value="{{ $fabricante->id }}" data-nombre="{{ $fabricante->nombre }}"
-                            data-razon-social="{{ $fabricante->razon_social }}" @selected($valorProducto('form_id_fabricante') == $fabricante->id)>
+                            data-razon-social="{{ $fabricante->razon_social }}"
+                            data-descripcion="{{ $fabricante->descripcion }}"
+                            @selected($valorProducto('form_id_fabricante') == $fabricante->id)>
                             {{ $fabricante->razon_social ?: $fabricante->nombre }}
                         </option>
                     @endforeach
@@ -55,34 +57,6 @@
             </div>
 
             <div class="lg:col-span-2">
-                <label class="producto-field-label" for="form_estado">Estado</label>
-                <select class="producto-select{{ $claseErrorProducto('form_estado') }}" id="form_estado"
-                    name="form_estado">
-                    <option value="ACTIVO" @selected($valorProducto('form_estado', 'ACTIVO') === 'ACTIVO')>Activo</option>
-                    <option value="INACTIVO" @selected($valorProducto('form_estado') === 'INACTIVO')>Inactivo</option>
-                </select>
-            </div>
-
-            <div class="lg:col-span-3">
-                <label class="producto-field-label" for="form_codigo">Código</label>
-                <input class="producto-input{{ $claseErrorProducto('form_codigo') }}" id="form_codigo"
-                    name="form_codigo" type="text" value="{{ $valorProducto('form_codigo') }}" placeholder="Ej: PROD-PLAG-001">
-                @error('form_codigo')
-                    <p class="producto-field-error">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <div class="lg:col-span-5">
-                <label class="producto-field-label" for="form_nombre_comercial">Nombre comercial</label>
-                <input class="producto-input{{ $claseErrorProducto('form_nombre_comercial') }}"
-                    id="form_nombre_comercial" name="form_nombre_comercial" type="text"
-                    value="{{ $valorProducto('form_nombre_comercial') }}" placeholder="Ej: GLIFOSATO 48 SL">
-                @error('form_nombre_comercial')
-                    <p class="producto-field-error">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <div class="lg:col-span-4">
                 <label class="producto-field-label" for="form_id_territorio_pais">País</label>
                 <select class="producto-select{{ $claseErrorProducto('form_id_territorio_pais') }} producto-select-search"
                     id="form_id_territorio_pais" name="form_id_territorio_pais" data-producto-buscador="1"
@@ -96,7 +70,30 @@
                 </select>
             </div>
 
-            <div class="lg:col-span-6">
+            {{-- Conserva el estado actual sin mostrarlo como campo editable en este paso. --}}
+            <input type="hidden" id="form_estado" name="form_estado"
+                value="{{ $valorProducto('form_estado', 'ACTIVO') }}">
+
+            <div class="lg:col-span-3">
+                <label class="producto-field-label" for="form_codigo">Código</label>
+                <input class="producto-input{{ $claseErrorProducto('form_codigo') }}" id="form_codigo"
+                    name="form_codigo" type="text" value="{{ $valorProducto('form_codigo') }}" placeholder="Ej: PROD-PLAG-001">
+                @error('form_codigo')
+                    <p class="producto-field-error">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="producto-campo-nombre-comercial">
+                <label class="producto-field-label" for="form_nombre_comercial">Nombre comercial</label>
+                <input class="producto-input{{ $claseErrorProducto('form_nombre_comercial') }}"
+                    id="form_nombre_comercial" name="form_nombre_comercial" type="text"
+                    value="{{ $valorProducto('form_nombre_comercial') }}" placeholder="Ej: GLIFOSATO 48 SL">
+                @error('form_nombre_comercial')
+                    <p class="producto-field-error">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="producto-campo-tipo-producto">
                 <label class="producto-field-label" for="form_tipo_producto">Tipo de producto</label>
                 <select class="producto-select{{ $claseErrorProducto('form_tipo_producto') }}"
                     id="form_tipo_producto" name="form_tipo_producto">
@@ -112,12 +109,12 @@
                 @enderror
             </div>
 
-            <div class="lg:col-span-6">
+            <div class="producto-fila-clasificaciones">
                 <label class="producto-field-label" for="form_nombre_tecnico">Nombre técnico</label>
                 <input class="producto-input{{ $claseErrorProducto('form_nombre_tecnico') }}"
                     id="form_nombre_tecnico" name="form_nombre_tecnico" type="text"
                     value="{{ $valorProducto('form_nombre_tecnico') }}"
-                    placeholder="Se completa con: Ingrediente 1 + Ingrediente 2" readonly
+                    placeholder="Se completa con: Ingrediente 1 + Ingrediente 2" readonly disabled
                     aria-describedby="form_nombre_tecnico_ayuda">
                 <p id="form_nombre_tecnico_ayuda" class="producto-field-help">
                     Se genera automáticamente con los ingredientes agregados, por ejemplo: Ingrediente 1 + Ingrediente 2.
@@ -127,7 +124,7 @@
                 @enderror
             </div>
 
-            <div class="lg:col-span-6">
+            <div class="producto-fila-clasificaciones">
                 <div class="producto-field-head">
                     <label class="producto-field-label !mb-0" for="form_id_clasificacion_quimica">Clasificación química</label>
                     <button type="button" class="producto-field-link"
@@ -147,6 +144,7 @@
                     @endif
                     @foreach ($clasificacionesQuimicasCatalogo as $clasificacionQuimica)
                         <option value="{{ $clasificacionQuimica->id }}" data-nombre="{{ $clasificacionQuimica->nombre }}"
+                            data-descripcion="{{ $clasificacionQuimica->descripcion }}"
                             @selected((string) $valorProducto('form_id_clasificacion_quimica') === (string) $clasificacionQuimica->id)>
                             {{ $clasificacionQuimica->nombre }}
                         </option>
@@ -154,21 +152,7 @@
                 </select>
             </div>
 
-            <div class="lg:col-span-12">
-                <label class="producto-field-label" for="form_observacion_toxicologica_muestra">
-                    Observación toxicológica de muestra
-                </label>
-                <textarea class="producto-textarea{{ $claseErrorProducto('form_observacion_toxicologica_muestra') }}"
-                    id="form_observacion_toxicologica_muestra" name="form_observacion_toxicologica_muestra"
-                    rows="3" maxlength="2000"
-                    placeholder="Ej.: DL-50 oral aguda > 2000 mg/kg">{{ $valorProducto('form_observacion_toxicologica_muestra') }}</textarea>
-                <p class="producto-field-help">Puede incluir números, signos y unidades tal como figuran en el análisis.</p>
-                @error('form_observacion_toxicologica_muestra')
-                    <p class="producto-field-error">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <div class="lg:col-span-6">
+            <div class="producto-fila-clasificaciones">
                 <div class="producto-field-head">
                     <label class="producto-field-label !mb-0" for="form_id_clasificacion_toxicologica">Clasificación toxicológica</label>
                     <button type="button" class="producto-field-link"
@@ -196,6 +180,19 @@
                         </option>
                     @endforeach
                 </select>
+            </div>
+
+            <div class="lg:col-span-12">
+                <label class="producto-field-label" for="form_observacion_toxicologica_muestra">
+                    Observación toxicológica de muestra
+                </label>
+                <textarea class="producto-textarea{{ $claseErrorProducto('form_observacion_toxicologica_muestra') }}"
+                    id="form_observacion_toxicologica_muestra" name="form_observacion_toxicologica_muestra"
+                    rows="3" maxlength="2000"
+                    placeholder="Ej.: DL-50 oral aguda > 2000 mg/kg">{{ $valorProducto('form_observacion_toxicologica_muestra') }}</textarea>
+                @error('form_observacion_toxicologica_muestra')
+                    <p class="producto-field-error">{{ $message }}</p>
+                @enderror
             </div>
         </div>
     </section>

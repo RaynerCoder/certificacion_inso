@@ -417,13 +417,6 @@
                                     </button>
                                 @endif
 
-                                @if ($puedeFinalizarTramite)
-                                    <button type="button" class="tramite-btn tramite-btn-finish"
-                                        data-open-finalization-modal>
-                                        <i class="fa-solid fa-circle-check"></i>
-                                        Finalizar trámite
-                                    </button>
-                                @endif
                             </div>
                         @else
                             <div class="review-workbench-empty">Este trámite no tiene requisitos
@@ -555,61 +548,6 @@
                                         class="tramite-btn tramite-btn-notify">
                                         <i class="fa-solid fa-paper-plane"></i>
                                         Notificar solicitante
-                                    </button>
-                                </div>
-                            </section>
-                        </div>
-                    @endif
-                    @if ($puedeFinalizarTramite)
-                        <form id="form-finalizar-tramite"
-                            action="{{ route('seguimientos_finalizar_tramite', $seguimientoTecnicoActual) }}"
-                            method="POST" data-prevent-double-submit data-loading-button="Finalizando...">
-                            @csrf
-                            @if ($tramiteRequiereHabilitarTramitador)
-                                <input type="hidden" name="form_aceptar_tramitador" id="aceptar-tramitador"
-                                    value="">
-                            @endif
-                        </form>
-
-                        <div class="tramite-modal {{ $errors->has('form_descripcion_final') ? 'is-open' : '' }}"
-                            data-finalization-modal @if ($errors->has('form_descripcion_final')) data-open-on-error="1" @endif
-                            aria-hidden="{{ $errors->has('form_descripcion_final') ? 'false' : 'true' }}">
-                            <div class="tramite-modal-backdrop" data-close-finalization-modal></div>
-                            <section class="tramite-modal-panel tramite-modal-panel-finalization" role="dialog"
-                                aria-modal="true" aria-labelledby="tituloFinalizarTramite">
-                                <div class="tramite-modal-head">
-                                    <div>
-                                        <h2 id="tituloFinalizarTramite" class="tramite-card-title">
-                                            <i class="fa-solid fa-circle-check"></i>
-                                            Finalizar trámite
-                                        </h2>
-                                        <p>Registre la descripción final antes de cerrar el trámite.</p>
-                                    </div>
-                                    <button type="button" class="tramite-modal-close" data-close-finalization-modal
-                                        aria-label="Cerrar">
-                                        <i class="fa-solid fa-xmark"></i>
-                                    </button>
-                                </div>
-
-                                <div class="tramite-finalization-field">
-                                    <label for="form_descripcion_final">Descripción final del trámite
-                                        <span>*</span></label>
-                                    <textarea id="form_descripcion_final" name="form_descripcion_final" form="form-finalizar-tramite" maxlength="2000"
-                                        rows="5" required placeholder="Escriba el resultado final del trámite.">{{ old('form_descripcion_final') }}</textarea>
-                                    <small>Campo obligatorio. Máximo 2000 caracteres.</small>
-                                    @error('form_descripcion_final')
-                                        <p class="tramite-finalization-error">{{ $message }}</p>
-                                    @enderror
-                                </div>
-
-                                <div class="tramite-actions-row mt-5">
-                                    <button type="button" class="tramite-btn tramite-btn-muted"
-                                        data-close-finalization-modal>Cancelar</button>
-                                    <button type="{{ $tramiteRequiereHabilitarTramitador ? 'button' : 'submit' }}"
-                                        form="form-finalizar-tramite" class="tramite-btn tramite-btn-finish"
-                                        @if ($tramiteRequiereHabilitarTramitador) data-confirmar-tramitador @endif>
-                                        <i class="fa-regular fa-floppy-disk"></i>
-                                        Guardar y finalizar trámite
                                     </button>
                                 </div>
                             </section>
@@ -945,6 +883,75 @@
                 @endif
             </div>
         </div>
+
+        {{-- El revisor finaliza solo cuando el seguimiento ya registró APROBADO. --}}
+        @if ($puedeFinalizarTramite)
+            <div class="tramite-card">
+                <div class="tramite-card-body">
+                    <div class="review-workbench-footer">
+                        <div>
+                            <strong>Requisitos aprobados</strong>
+                            <p>El certificado está APROBADO. Registre la descripción final para cerrar el trámite.</p>
+                        </div>
+                        <button type="button" class="tramite-btn tramite-btn-finish" data-open-finalization-modal>
+                            <i class="fa-solid fa-circle-check"></i>
+                            Finalizar trámite
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <form id="form-finalizar-tramite"
+                action="{{ route('seguimientos_finalizar_tramite', $seguimientoAprobadoActual) }}"
+                method="POST" data-prevent-double-submit data-loading-button="Finalizando...">
+                @csrf
+                @if ($tramiteRequiereHabilitarTramitador)
+                    <input type="hidden" name="form_aceptar_tramitador" id="aceptar-tramitador" value="">
+                @endif
+            </form>
+
+            <div class="tramite-modal {{ $errors->has('form_descripcion_final') ? 'is-open' : '' }}"
+                data-finalization-modal @if ($errors->has('form_descripcion_final')) data-open-on-error="1" @endif
+                aria-hidden="{{ $errors->has('form_descripcion_final') ? 'false' : 'true' }}">
+                <div class="tramite-modal-backdrop" data-close-finalization-modal></div>
+                <section class="tramite-modal-panel tramite-modal-panel-finalization" role="dialog"
+                    aria-modal="true" aria-labelledby="tituloFinalizarTramite">
+                    <div class="tramite-modal-head">
+                        <div>
+                            <h2 id="tituloFinalizarTramite" class="tramite-card-title">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Finalizar trámite
+                            </h2>
+                            <p>Registre la descripción final antes de cerrar el trámite.</p>
+                        </div>
+                        <button type="button" class="tramite-modal-close" data-close-finalization-modal
+                            aria-label="Cerrar">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div class="tramite-finalization-field">
+                        <label for="form_descripcion_final">Descripción final del trámite <span>*</span></label>
+                        <textarea id="form_descripcion_final" name="form_descripcion_final" form="form-finalizar-tramite" maxlength="2000"
+                            rows="5" required placeholder="Escriba el resultado final del trámite.">{{ old('form_descripcion_final') }}</textarea>
+                        <small>Campo obligatorio. Máximo 2000 caracteres.</small>
+                        @error('form_descripcion_final')
+                            <p class="tramite-finalization-error">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="tramite-actions-row mt-5">
+                        <button type="button" class="tramite-btn tramite-btn-muted" data-close-finalization-modal>Cancelar</button>
+                        <button type="{{ $tramiteRequiereHabilitarTramitador ? 'button' : 'submit' }}"
+                            form="form-finalizar-tramite" class="tramite-btn tramite-btn-finish"
+                            @if ($tramiteRequiereHabilitarTramitador) data-confirmar-tramitador @endif>
+                            <i class="fa-regular fa-floppy-disk"></i>
+                            Guardar y finalizar trámite
+                        </button>
+                    </div>
+                </section>
+            </div>
+        @endif
 
         {{-- El historial técnico no se muestra durante la corrección del solicitante. --}}
         @unless ($seguimientoCorreccionActual)

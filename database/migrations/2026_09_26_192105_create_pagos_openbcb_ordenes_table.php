@@ -18,10 +18,6 @@ return new class extends Migration
 
             // QR al que pertenece la orden informada por OpenBCB.
             $table->foreignId('id_pagos_openbcb')->constrained('pagos_openbcb');
-            $table->unique(
-                'id_pagos_openbcb',
-                'pagos_openbcb_ordenes_id_pagos_openbcb_unique'
-            );
 
             // Código externo de la orden. No es una clave foránea.
             $table->string('codigo_orden_destinatario', 100)->unique();

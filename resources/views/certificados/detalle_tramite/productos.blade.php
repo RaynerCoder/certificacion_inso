@@ -173,44 +173,118 @@
                         ->sortBy('id')
                         ->values();
                     $registrosSinPresentacion = $registrosProducto->whereNull('id_presentacion');
+                    $tipoProductoTexto = \App\Models\Producto::TIPOS_PRODUCTO[$producto?->tipo_producto]
+                        ?? $mostrarTexto($producto?->tipo_producto);
+                    $presentacionPrincipal = $presentacionesProducto->first();
+                    $etiquetaPrincipal = $presentacionPrincipal?->url_etiqueta
+                        ? route('productos_presentaciones_etiqueta', $presentacionPrincipal)
+                        : null;
+                    $extensionEtiquetaPrincipal = $presentacionPrincipal?->url_etiqueta
+                        ? strtolower(pathinfo($presentacionPrincipal->url_etiqueta, PATHINFO_EXTENSION))
+                        : null;
+                    $etiquetaPrincipalEsImagen = in_array($extensionEtiquetaPrincipal, ['jpg', 'jpeg', 'png', 'webp'], true);
+                    $frasesRiesgoProducto = ($producto?->frasesReglamentarias ?? collect())
+                        ->filter(static fn($frase) => strtoupper((string) $frase->tipo) === 'RIESGO');
+                    $frasesSeguridadProducto = ($producto?->frasesReglamentarias ?? collect())
+                        ->filter(static fn($frase) => strtoupper((string) $frase->tipo) === 'SEGURIDAD');
                 @endphp
 
-                <details class="tramite-product" @if ($loop->first) open @endif>
-                    <summary class="tramite-product-head">
-                        <div>
-                            <h4 class="tramite-product-title">{{ $mostrarTexto($producto?->nombre_comercial) }}</h4>
-                            <div class="tramite-product-meta">Código: {{ $mostrarTexto($producto?->codigo) }}</div>
-                        </div>
-                        <span class="tramite-product-status">
-                            <i class="fa-solid fa-box"></i>
-                            {{ $presentacionesProducto->count() }} presentación{{ $presentacionesProducto->count() === 1 ? '' : 'es' }}
-                            · {{ $registrosProducto->count() }} registro{{ $registrosProducto->count() === 1 ? '' : 's' }}
-                        </span>
-                    </summary>
+                <article class="tramite-product-summary-card">
+                    <div class="tramite-product-summary-media">
+                        @if ($etiquetaPrincipal && $etiquetaPrincipalEsImagen)
+                            <img src="{{ $etiquetaPrincipal }}" alt="Etiqueta de {{ $mostrarTexto($producto?->nombre_comercial) }}">
+                        @elseif ($etiquetaPrincipal)
+                            <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
+                        @else
+                            <i class="fa-solid fa-box-open" aria-hidden="true"></i>
+                        @endif
+                    </div>
 
-                    <div class="tramite-product-body">
+                    <div class="tramite-product-summary-main">
+                        <h4 class="tramite-product-title">{{ $mostrarTexto($producto?->nombre_comercial) }}</h4>
+                        <div class="tramite-product-summary-meta">
+                            <span>Código: {{ $mostrarTexto($producto?->codigo) }}</span>
+                            <span>{{ $tipoProductoTexto }}</span>
+                        </div>
+                        <div class="tramite-product-summary-parties">
+                            <span><strong>Fabricante:</strong> {{ $mostrarTexto($producto?->fabricante?->nombre) }}</span>
+                            <span><strong>Importador:</strong> {{ $producto?->importadorPersona ? $nombrePersona($producto->importadorPersona) : '-' }}</span>
+                        </div>
+                    </div>
+
+                    <div class="tramite-product-summary-side">
+                        <span class="tramite-product-toxicity">
+                            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                            {{ $mostrarTexto($producto?->clasificacionToxicologica?->descripcion) }}
+                        </span>
+                        <div class="tramite-product-counts" aria-label="Resumen del producto">
+                            <span><strong>{{ $ingredientesProducto->count() }}</strong> ingrediente{{ $ingredientesProducto->count() === 1 ? '' : 's' }}</span>
+                            <span><strong>{{ $presentacionesProducto->count() }}</strong> presentaciones</span>
+                            <span><strong>{{ $registrosProducto->count() }}</strong> registros</span>
+                        </div>
+                    </div>
+
+                    <button type="button" class="tramite-product-view-button"
+                        data-open-product-details="ficha-producto-{{ $certificado->id }}-{{ $producto->id }}">
+                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                        Ver ficha completa
+                    </button>
+                </article>
+
+                <div id="ficha-producto-{{ $certificado->id }}-{{ $producto->id }}"
+                    class="tramite-product-modal-backdrop" data-product-details-modal aria-hidden="true" hidden>
+                    <section class="tramite-product-modal" role="dialog" aria-modal="true"
+                        aria-labelledby="titulo-ficha-producto-{{ $certificado->id }}-{{ $producto->id }}" tabindex="-1">
+                        <header class="tramite-product-modal-head">
+                            <div>
+                                <span>Ficha del producto</span>
+                                <h4 id="titulo-ficha-producto-{{ $certificado->id }}-{{ $producto->id }}">
+                                    {{ $mostrarTexto($producto?->nombre_comercial) }}
+                                </h4>
+                            </div>
+                            <button type="button" class="tramite-product-modal-close" data-close-product-details
+                                aria-label="Cerrar ficha del producto">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </header>
+
+                        <div class="tramite-product-modal-content">
+                        <div class="tramite-product-body">
                         <section class="tramite-product-section">
                             <h4 class="tramite-product-section-title">
                                 <i class="fa-solid fa-circle-info"></i>
-                                Datos del producto
+                                Identificación
                             </h4>
                             <dl class="tramite-definition is-compact">
+                                <div class="tramite-definition-row">
+                                    <dt>Código</dt>
+                                    <dd>{{ $mostrarTexto($producto?->codigo) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Nombre comercial</dt>
+                                    <dd>{{ $mostrarTexto($producto?->nombre_comercial) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Tipo de producto</dt>
+                                    <dd>{{ $tipoProductoTexto }}</dd>
+                                </div>
                                 <div class="tramite-definition-row">
                                     <dt>Nombre técnico</dt>
                                     <dd>{{ $mostrarTexto($producto?->nombre_tecnico) }}</dd>
                                 </div>
                                 <div class="tramite-definition-row">
-                                    <dt>Clasificación química</dt>
-                                    <dd>{{ $mostrarTexto($producto?->clasificacionQuimica?->nombre) }}</dd>
+                                    <dt>Estado</dt>
+                                    <dd>{{ $mostrarTexto($producto?->estado) }}</dd>
                                 </div>
-                                <div class="tramite-definition-row">
-                                    <dt>Clasificación toxicológica</dt>
-                                    <dd>{{ $mostrarTexto($producto?->clasificacionToxicologica?->descripcion) }}</dd>
-                                </div>
-                                <div class="tramite-definition-row">
-                                    <dt>Fabricante</dt>
-                                    <dd>{{ $mostrarTexto($producto?->fabricante?->nombre) }}</dd>
-                                </div>
+                            </dl>
+                        </section>
+
+                        <section class="tramite-product-section">
+                            <h4 class="tramite-product-section-title">
+                                <i class="fa-solid fa-earth-americas"></i>
+                                Origen e importador
+                            </h4>
+                            <dl class="tramite-definition is-compact">
                                 <div class="tramite-definition-row">
                                     <dt>País / territorio</dt>
                                     <dd>{{ $mostrarTexto($producto?->territorio?->nombre) }}</dd>
@@ -224,6 +298,98 @@
 
                         <section class="tramite-product-section">
                             <h4 class="tramite-product-section-title">
+                                <i class="fa-solid fa-industry"></i>
+                                Fabricante
+                            </h4>
+                            <dl class="tramite-definition is-compact">
+                                <div class="tramite-definition-row">
+                                    <dt>Fabricante</dt>
+                                    <dd>{{ $mostrarTexto($producto?->fabricante?->nombre) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Razón social del fabricante</dt>
+                                    <dd>{{ $mostrarTexto($producto?->fabricante?->razon_social) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Descripción del fabricante</dt>
+                                    <dd>{{ $mostrarTexto($producto?->fabricante?->descripcion) }}</dd>
+                                </div>
+                            </dl>
+                        </section>
+
+                        <section class="tramite-product-section">
+                            <h4 class="tramite-product-section-title">
+                                <i class="fa-solid fa-layer-group"></i>
+                                Clasificación química
+                            </h4>
+                            <dl class="tramite-definition is-compact">
+                                <div class="tramite-definition-row">
+                                    <dt>Clasificación química</dt>
+                                    <dd>{{ $mostrarTexto($producto?->clasificacionQuimica?->nombre) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Descripción química</dt>
+                                    <dd>{{ $mostrarTexto($producto?->clasificacionQuimica?->descripcion) }}</dd>
+                                </div>
+                            </dl>
+                        </section>
+
+                        <section class="tramite-product-section">
+                            <h4 class="tramite-product-section-title">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                Toxicología
+                            </h4>
+                            <dl class="tramite-definition is-compact">
+                                <div class="tramite-definition-row">
+                                    <dt>Clasificación toxicológica</dt>
+                                    <dd>{{ $mostrarTexto($producto?->clasificacionToxicologica?->codigo) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Descripción toxicológica</dt>
+                                    <dd>{{ $mostrarTexto($producto?->clasificacionToxicologica?->descripcion) }}</dd>
+                                </div>
+                                <div class="tramite-definition-row">
+                                    <dt>Observación toxicológica de muestra</dt>
+                                    <dd>{{ $mostrarTexto($producto?->observacion_toxicologica_muestra) }}</dd>
+                                </div>
+                            </dl>
+                        </section>
+
+                        <section class="tramite-product-section">
+                            <h4 class="tramite-product-section-title">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                Frases reglamentarias
+                            </h4>
+                            <div class="tramite-product-phrases-grid">
+                                <div>
+                                    <h5>Frases de riesgo</h5>
+                                    @if ($frasesRiesgoProducto->isNotEmpty())
+                                        <ul>
+                                            @foreach ($frasesRiesgoProducto as $frase)
+                                                <li><strong>{{ $mostrarTexto($frase->codigo) }}</strong> {{ $mostrarTexto($frase->descripcion) }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <p>Sin frases de riesgo registradas.</p>
+                                    @endif
+                                </div>
+                                <div>
+                                    <h5>Frases de seguridad</h5>
+                                    @if ($frasesSeguridadProducto->isNotEmpty())
+                                        <ul>
+                                            @foreach ($frasesSeguridadProducto as $frase)
+                                                <li><strong>{{ $mostrarTexto($frase->codigo) }}</strong> {{ $mostrarTexto($frase->descripcion) }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <p>Sin frases de seguridad registradas.</p>
+                                    @endif
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="tramite-product-section">
+                            <h4 class="tramite-product-section-title">
                                 <i class="fa-solid fa-flask"></i>
                                 Ingredientes
                             </h4>
@@ -232,6 +398,7 @@
                                     <thead>
                                         <tr>
                                             <th>Ingrediente</th>
+                                            <th>Fórmula química</th>
                                             <th>Porcentaje</th>
                                         </tr>
                                     </thead>
@@ -239,13 +406,14 @@
                                         @forelse ($ingredientesProducto as $ingredienteProducto)
                                             <tr>
                                                 <td>{{ $mostrarTexto($ingredienteProducto->ingrediente?->nombre) }}</td>
+                                                <td>{{ $mostrarTexto($ingredienteProducto->ingrediente?->formula_quimica) }}</td>
                                                 <td>
                                                     {{ $ingredienteProducto->porcentaje !== null ? $formatearDecimal($ingredienteProducto->porcentaje) . '%' : '-' }}
                                                 </td>
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="2" class="text-center">-</td>
+                                                <td colspan="3" class="text-center">Sin ingredientes registrados.</td>
                                             </tr>
                                         @endforelse
                                     </tbody>
@@ -374,7 +542,9 @@
                             </div>
                         </section>
                     </div>
-                </details>
+                        </div>
+                    </section>
+                </div>
             @empty
                 <div class="cert-history-empty">Este trámite no tiene productos asociados.</div>
             @endforelse
@@ -446,4 +616,56 @@
             });
         </script>
     @endif
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let fichaAbierta = null;
+            let elementoEnfocadoAntes = null;
+
+            const cerrarFicha = (ficha) => {
+                if (!ficha) return;
+
+                ficha.classList.remove('is-open');
+                ficha.setAttribute('aria-hidden', 'true');
+                ficha.hidden = true;
+                document.body.classList.remove('has-product-details-open');
+
+                if (fichaAbierta === ficha) {
+                    fichaAbierta = null;
+                    elementoEnfocadoAntes?.focus();
+                    elementoEnfocadoAntes = null;
+                }
+            };
+
+            document.querySelectorAll('[data-open-product-details]').forEach((boton) => {
+                boton.addEventListener('click', () => {
+                    const ficha = document.getElementById(boton.dataset.openProductDetails);
+                    const dialogo = ficha?.querySelector('[role="dialog"]');
+                    if (!ficha || !dialogo) return;
+
+                    elementoEnfocadoAntes = boton;
+                    ficha.hidden = false;
+                    ficha.classList.add('is-open');
+                    ficha.setAttribute('aria-hidden', 'false');
+                    document.body.classList.add('has-product-details-open');
+                    fichaAbierta = ficha;
+                    window.setTimeout(() => dialogo.focus(), 0);
+                });
+            });
+
+            document.querySelectorAll('[data-product-details-modal]').forEach((ficha) => {
+                ficha.querySelectorAll('[data-close-product-details]').forEach((boton) => {
+                    boton.addEventListener('click', () => cerrarFicha(ficha));
+                });
+
+                ficha.addEventListener('click', (evento) => {
+                    if (evento.target === ficha) cerrarFicha(ficha);
+                });
+            });
+
+            document.addEventListener('keydown', (evento) => {
+                if (evento.key === 'Escape' && fichaAbierta) cerrarFicha(fichaAbierta);
+            });
+        });
+    </script>
 @endif

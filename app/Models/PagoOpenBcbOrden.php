@@ -35,7 +35,7 @@ class PagoOpenBcbOrden extends Model
         'metadata' => 'array',
     ];
 
-    // Relacion uno a uno (una orden de pago pertenece a un solo código QR)
+    // Relacion muchos a uno (cada orden pertenece a un QR; un QR puede tener varias órdenes)
     public function pagoOpenBcb()
     {
         return $this->belongsTo(

@@ -3239,6 +3239,8 @@
             <input type="hidden" name="responsables[${indiceFormulario}][id_ocupacion]" value="${datos.idOcupacion || ''}">
 
             <input type="hidden" name="responsables[${indiceFormulario}][id_rol]" value="${datos.idRol || ''}">
+            <input type="hidden" name="responsables[${indiceFormulario}][fecha_registro]" value="${datos.fechaRegistro || ''}">
+            <input type="hidden" name="responsables[${indiceFormulario}][fecha_baja]" value="${datos.fechaBaja || ''}">
             ${datos.urlRespaldo ? `<input type="hidden" name="responsables[${indiceFormulario}][url_respaldo]" value="${datos.urlRespaldo}">` : ''}
             ${datos.urlRespaldoVer ? `<input type="hidden" name="responsables[${indiceFormulario}][url_respaldo_ver]" value="${escaparHtmlPersonaWizard(datos.urlRespaldoVer)}">` : ''}
             <input type="hidden" name="responsables[${indiceFormulario}][estado]" value="${estado}">
@@ -3452,6 +3454,15 @@
              || opcionPersona?.dataset?.fecha
              || '';
          asignarFechaResponsableModal('nuevo_fecha_nacimiento', fechaNacimientoGuardada);
+         // Recupera las fechas de la relación empresa-responsable al abrir el modal para editar.
+         asignarFechaResponsableModal(
+             'form_nuevo_fecha_registro',
+             valorOcultoResumenPersonaWizard(item, 'fecha_registro')
+         );
+         asignarFechaResponsableModal(
+             'form_nuevo_fecha_baja',
+             valorOcultoResumenPersonaWizard(item, 'fecha_baja')
+         );
          telefonosResponsableTemporal = sublistaResponsableDesdeItem(item, 'telefonos');
          rubrosResponsableTemporal = sublistaResponsableDesdeItem(item, 'rubros');
 
@@ -3494,6 +3505,8 @@
          const respaldoInput = document.getElementById('nuevo_url_respaldo');
          const archivoRespaldo = respaldoInput?.files?.[0] ?? null;
          const estadoResponsable = document.getElementById('nuevo_estado_responsable').value;
+         const fechaRegistro = document.querySelector('[name="form_nuevo_fecha_registro"]')?.value ?? '';
+         const fechaBaja = document.querySelector('[name="form_nuevo_fecha_baja"]')?.value ?? '';
 
          let primerCampoError = null;
 
@@ -3654,6 +3667,8 @@
              ocupacion,
              idRol,
              rolNombre,
+             fechaRegistro,
+             fechaBaja,
              estadoResponsable,
              nombreCompleto,
              urlRespaldo: urlRespaldoActual,
@@ -3818,6 +3833,8 @@
              ocupacion: responsable.ocupacion || '',
              idRol: responsable.id_rol || '',
              rolNombre: responsable.rol_nombre || responsable.rol || '',
+             fechaRegistro: responsable.fecha_registro || '',
+             fechaBaja: responsable.fecha_baja || '',
              estadoResponsable: responsable.estado || 'ACTIVO',
              nombreCompleto,
              urlRespaldo: responsable.url_respaldo || '',
@@ -4014,6 +4031,10 @@
 
          const estadoResponsable = document.getElementById('nuevo_estado_responsable');
          if (estadoResponsable) estadoResponsable.value = 'ACTIVO';
+
+         // Evita que las fechas de un responsable editado queden en el siguiente registro.
+         asignarFechaResponsableModal('form_nuevo_fecha_registro', '');
+         asignarFechaResponsableModal('form_nuevo_fecha_baja', '');
 
          // Limpia el control compacto del PDF cuando se cierra o se agrega el responsable.
          limpiarRespaldoResponsableModal();

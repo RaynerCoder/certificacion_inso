@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -184,6 +185,63 @@ class ProductoController extends Controller
     }
 
     /**
+     * Busca en PubChem la fórmula de un ingrediente nuevo antes de que exista en el catálogo.
+     * La consulta no crea ni modifica registros; el usuario debe confirmar el resultado.
+     */
+    public function consultarFormulaQuimicaIngredienteNuevo(Request $request)
+    {
+        $datos = $request->validate([
+            'nombre' => ['required', 'string', 'max:255'],
+        ]);
+        $nombre = trim($datos['nombre']);
+
+        try {
+            $resultado = $this->formulasQuimicas->buscarPorNombre($nombre);
+        } catch (\Throwable $exception) {
+            Log::warning('No se pudo consultar la fórmula química de un ingrediente nuevo.', [
+                'nombre_ingrediente' => $nombre,
+                'mensaje' => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'No fue posible buscar o traducir el nombre del ingrediente. Inténtelo nuevamente o ingrese la fórmula manualmente.',
+                'permite_formula_manual' => true,
+            ], 503);
+        }
+
+        if ($resultado['estado'] === 'AMBIGUA') {
+            return response()->json([
+                'encontrada' => false,
+                'message' => $this->mensajeBusquedaFormulaIngrediente(
+                    'La búsqueda devolvió varias sustancias posibles; no se asociará ninguna fórmula.',
+                    $resultado['nombre_ingles'] ?? null
+                ),
+                'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
+                'permite_formula_manual' => true,
+            ]);
+        }
+
+        if ($resultado['estado'] !== 'ENCONTRADA') {
+            return response()->json([
+                'encontrada' => false,
+                'message' => $this->mensajeBusquedaFormulaIngrediente(
+                    'No se encontró una fórmula química verificable para este nombre. Revise la escritura o ingrésela manualmente.',
+                    $resultado['nombre_ingles'] ?? null
+                ),
+                'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
+                'permite_formula_manual' => true,
+            ]);
+        }
+
+        return response()->json([
+            'encontrada' => true,
+            'formula_quimica' => $resultado['formula_quimica'],
+            'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
+            'ya_registrada' => false,
+        ]);
+    }
+
+    /**
      * Busca una única fórmula publicada para un ingrediente existente.
      * La consulta no modifica la base de datos: el usuario aún debe confirmarla.
      */
@@ -208,7 +266,7 @@ class ProductoController extends Controller
             $this->guardarConsultaFormulaTemporal($ingrediente, null, true);
 
             return response()->json([
-                'message' => 'No fue posible consultar la fuente química. Inténtelo nuevamente más tarde.',
+                'message' => 'No fue posible buscar o traducir el nombre del ingrediente. Inténtelo nuevamente o ingrese la fórmula manualmente.',
                 'permite_formula_manual' => true,
             ], 503);
         }
@@ -218,7 +276,11 @@ class ProductoController extends Controller
 
             return response()->json([
                 'encontrada' => false,
-                'message' => 'La búsqueda devolvió más de una sustancia posible; no se asociará ninguna fórmula.',
+                'message' => $this->mensajeBusquedaFormulaIngrediente(
+                    'La búsqueda devolvió más de una sustancia posible; no se asociará ninguna fórmula.',
+                    $resultado['nombre_ingles'] ?? null
+                ),
+                'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
                 'permite_formula_manual' => true,
             ]);
         }
@@ -228,7 +290,11 @@ class ProductoController extends Controller
 
             return response()->json([
                 'encontrada' => false,
-                'message' => 'No se encontró una fórmula química verificable para este ingrediente.',
+                'message' => $this->mensajeBusquedaFormulaIngrediente(
+                    'No se encontró una fórmula química verificable para este ingrediente.',
+                    $resultado['nombre_ingles'] ?? null
+                ),
+                'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
                 'permite_formula_manual' => true,
             ]);
         }
@@ -238,8 +304,19 @@ class ProductoController extends Controller
         return response()->json([
             'encontrada' => true,
             'formula_quimica' => $resultado['formula_quimica'],
+            'nombre_buscado_ingles' => $resultado['nombre_ingles'] ?? null,
             'ya_registrada' => false,
         ]);
+    }
+
+    /** Indica al usuario si la búsqueda también probó el nombre traducido al inglés. */
+    private function mensajeBusquedaFormulaIngrediente(string $mensaje, ?string $nombreIngles): string
+    {
+        if (! filled($nombreIngles)) {
+            return $mensaje;
+        }
+
+        return $mensaje.' También se buscó como «'.$nombreIngles.'» en inglés.';
     }
 
     /**
@@ -1793,6 +1870,16 @@ class ProductoController extends Controller
     }
 
     /**
+     * Normaliza nombres de ingredientes para detectar duplicados aunque cambien mayúsculas, tildes o espacios.
+     */
+    private function normalizarNombreIngrediente(string $nombre): string
+    {
+        $nombreConEspaciosUniformes = preg_replace('/\s+/u', ' ', trim($nombre)) ?? trim($nombre);
+
+        return mb_strtolower(Str::ascii($nombreConEspaciosUniformes));
+    }
+
+    /**
      * Comprueba que cada ingrediente agregado sea un registro existente o un TEMP-* completo.
      */
     private function validarIngredientesTemporales($validador, Request $request): void
@@ -1818,7 +1905,7 @@ class ProductoController extends Controller
             if (isset($ingredientesAgregados[(string) $idIngrediente])) {
                 $validador->errors()->add(
                     "ingredientes_productos.$indice.id_ingrediente",
-                    'El ingrediente está repetido en la composición del producto.'
+                    'Este ingrediente ya está agregado. Cambie el porcentaje en la fila existente.'
                 );
 
                 continue;
@@ -1828,12 +1915,12 @@ class ProductoController extends Controller
 
             if (ctype_digit((string) $idIngrediente) && $ingredientesExistentes->has((int) $idIngrediente)) {
                 $ingredienteExistente = $ingredientesExistentes->get((int) $idIngrediente);
-                $nombreNormalizado = mb_strtolower(trim((string) $ingredienteExistente->nombre));
+                $nombreNormalizado = $this->normalizarNombreIngrediente((string) $ingredienteExistente->nombre);
 
                 if (isset($nombresAgregados[$nombreNormalizado])) {
                     $validador->errors()->add(
                         "ingredientes_productos.$indice.id_ingrediente",
-                        'El ingrediente está repetido en la composición del producto.'
+                        'Este ingrediente ya está agregado. Cambie el porcentaje en la fila existente.'
                     );
 
                     continue;
@@ -1866,12 +1953,12 @@ class ProductoController extends Controller
                 continue;
             }
 
-            $nombreNormalizado = mb_strtolower($nombre);
+            $nombreNormalizado = $this->normalizarNombreIngrediente($nombre);
 
             if (isset($nombresAgregados[$nombreNormalizado])) {
                 $validador->errors()->add(
                     "ingredientes_productos.$indice.id_ingrediente",
-                    'El ingrediente está repetido en la composición del producto.'
+                    'Este ingrediente ya está agregado. Cambie el porcentaje en la fila existente.'
                 );
 
                 continue;

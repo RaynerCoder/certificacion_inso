@@ -3002,7 +3002,10 @@ class SeguimientoController extends Controller
     {
         $seguimiento->loadMissing('usuarioSiguiente.roles', 'usuarioSiguiente.funcionario.cargos');
 
-        if (! auth()->check() || $seguimiento->estado !== 'ACTIVO' || $seguimiento->fecha_derivacion) {
+        if (
+            ! auth()->check()
+            || $seguimiento->fecha_derivacion
+        ) {
             return false;
         }
 
@@ -3024,7 +3027,6 @@ class SeguimientoController extends Controller
         return auth()->check()
             && auth()->user()->tieneRol('administrador')
             && (int) $seguimiento->id_usuario_siguiente === (int) auth()->id()
-            && $seguimiento->estado === 'ACTIVO'
             && ! $seguimiento->fecha_derivacion;
     }
 

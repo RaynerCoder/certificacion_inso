@@ -14,8 +14,12 @@ class FormulaQuimicaPubChemService
 {
     private const BASE_URL = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
 
+    public function __construct(private readonly TraducirNombreIngredienteService $traductor)
+    {
+    }
+
     /**
-     * @return array{estado: 'ENCONTRADA'|'NO_ENCONTRADA'|'AMBIGUA', formula_quimica?: string}
+     * @return array{estado: 'ENCONTRADA'|'NO_ENCONTRADA'|'AMBIGUA', formula_quimica?: string, nombre_ingles?: string}
      */
     public function buscarPorNombre(string $nombreIngrediente): array
     {
@@ -25,8 +29,43 @@ class FormulaQuimicaPubChemService
             return ['estado' => 'NO_ENCONTRADA'];
         }
 
+        // Primero intenta con el nombre original, que puede estar ya reconocido por PubChem.
+        $resultadoOriginal = $this->buscarFormulaDeCoincidencias($nombreIngrediente);
+        if ($resultadoOriginal['estado'] === 'ENCONTRADA') {
+            return $resultadoOriginal;
+        }
+
+        // Si no hay una fórmula única, traduce el nombre ingresado y vuelve a consultar PubChem.
+        $nombreIngles = $this->traductor->traducirAlIngles($nombreIngrediente);
+        if ($nombreIngles === null) {
+            return ['estado' => $resultadoOriginal['estado']];
+        }
+
+        $resultadoIngles = $this->buscarFormulaDeCoincidencias($nombreIngles);
+        if ($resultadoIngles['estado'] === 'ENCONTRADA') {
+            return $resultadoIngles + ['nombre_ingles' => $nombreIngles];
+        }
+
+        // Si ambos nombres son ambiguos o no existen, no se asocia una fórmula por aproximación.
+        return [
+            'estado' => $resultadoOriginal['estado'] === 'AMBIGUA' || $resultadoIngles['estado'] === 'AMBIGUA'
+                ? 'AMBIGUA'
+                : 'NO_ENCONTRADA',
+            'nombre_ingles' => $nombreIngles,
+        ];
+    }
+
+    /**
+     * Obtiene la fórmula de los resultados de un nombre.
+     * Varias coincidencias se aceptan solo si todas comparten la misma fórmula molecular.
+     * Esto cubre mezclas de estereoisómeros sin adivinar entre fórmulas distintas.
+     *
+     * @return array{estado: 'ENCONTRADA'|'NO_ENCONTRADA'|'AMBIGUA', formula_quimica?: string}
+     */
+    private function buscarFormulaDeCoincidencias(string $nombre): array
+    {
         $respuestaCids = $this->consultar(
-            self::BASE_URL.'/compound/name/'.rawurlencode($nombreIngrediente).'/cids/JSON'
+            self::BASE_URL.'/compound/name/'.rawurlencode($nombre).'/cids/JSON'
         );
 
         if ($respuestaCids === null) {
@@ -38,27 +77,44 @@ class FormulaQuimicaPubChemService
             ->unique()
             ->values();
 
-        // Si la fuente identifica más de una sustancia, no se elige una por cuenta propia.
-        if ($cids->count() !== 1) {
-            return ['estado' => $cids->isEmpty() ? 'NO_ENCONTRADA' : 'AMBIGUA'];
+        if ($cids->isEmpty()) {
+            return ['estado' => 'NO_ENCONTRADA'];
+        }
+
+        // Evita consultas demasiado grandes cuando el nombre coincide con muchos compuestos.
+        if ($cids->count() > 50) {
+            return ['estado' => 'AMBIGUA'];
         }
 
         $respuestaFormula = $this->consultar(
-            self::BASE_URL.'/compound/cid/'.$cids->first().'/property/MolecularFormula/JSON'
+            self::BASE_URL.'/compound/cid/'.$cids->implode(',').'/property/MolecularFormula/JSON'
         );
 
         if ($respuestaFormula === null) {
             return ['estado' => 'NO_ENCONTRADA'];
         }
 
-        $formula = trim((string) data_get(
-            $respuestaFormula->json(),
-            'PropertyTable.Properties.0.MolecularFormula'
-        ));
+        $propiedades = collect($respuestaFormula->json('PropertyTable.Properties', []));
+        $formulas = $propiedades
+            ->pluck('MolecularFormula')
+            ->map(fn ($formula) => trim((string) $formula))
+            ->filter()
+            ->unique()
+            ->values();
 
-        return $formula === ''
-            ? ['estado' => 'NO_ENCONTRADA']
-            : ['estado' => 'ENCONTRADA', 'formula_quimica' => $formula];
+        // Si PubChem no informa fórmula para todos los resultados, se evita una asociación parcial.
+        if ($propiedades->count() !== $cids->count() || $formulas->isEmpty()) {
+            return ['estado' => 'AMBIGUA'];
+        }
+
+        if ($formulas->count() !== 1) {
+            return ['estado' => 'AMBIGUA'];
+        }
+
+        return [
+            'estado' => 'ENCONTRADA',
+            'formula_quimica' => $formulas->first(),
+        ];
     }
 
     /**

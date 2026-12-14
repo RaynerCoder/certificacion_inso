@@ -10,6 +10,11 @@ class Seguimiento extends Model
 {
     use SoftDeletes, Auditable;
 
+    // ACTIVO se conserva solo para que los movimientos antiguos sigan funcionando.
+    public const ESTADOS_MOVIMIENTO_REVISION = ['EN_REVISION', 'ACTIVO'];
+    public const ESTADOS_MOVIMIENTO_CORRECCION = ['OBSERVADO', 'ACTIVO'];
+    public const ESTADOS_MOVIMIENTO_ABIERTO = ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'ACTIVO'];
+
     // La tabla fisica se mantiene como seguimientos para respetar la base de datos actual.
     // En la interfaz este modelo representa el flujo de tramite_seguimientos.
     protected $table = 'seguimientos';
@@ -81,7 +86,9 @@ class Seguimiento extends Model
         return match ($estado) {
             'FINALIZADO' => ['label' => 'Finalizado', 'class' => 'is-success', 'filter' => 'finalizado'],
             'ACTIVO' => ['label' => 'Activo', 'class' => 'is-neutral', 'filter' => 'activo'],
+            'EN_REVISION' => ['label' => 'En revisión', 'class' => 'is-neutral', 'filter' => 'en_revision'],
             'OBSERVADO' => ['label' => 'Observado', 'class' => 'is-danger', 'filter' => 'observado'],
+            'APROBADO' => ['label' => 'Aprobado', 'class' => 'is-success', 'filter' => 'aprobado'],
             default => [
                 'label' => $estado !== '' ? ucfirst(mb_strtolower(str_replace('_', ' ', $estado))) : 'Movimiento',
                 'class' => 'is-neutral',

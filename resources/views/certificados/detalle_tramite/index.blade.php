@@ -201,7 +201,7 @@
 
     // Define la clase visual según el estado del certificado.
     $estadoClaseShow = match ($certificado->estado) {
-        'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'cert-show-badge-ok',
+        'PAGADO', 'APROBADO', 'FINALIZADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'cert-show-badge-ok',
         'VENCIDO', 'ANULADO', 'RECHAZADO', 'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE' => 'cert-show-badge-danger',
         'OBSERVADO', 'POR_PAGAR' => 'cert-show-badge-warning',
         'BORRADOR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'cert-show-badge-info',
@@ -457,12 +457,16 @@
     $pasosSeguimiento = [
         ['nombre' => 'Solicitud', 'activo' => true],
         ['nombre' => 'Documentos', 'activo' => $totalRequisitos > 0],
-        ['nombre' => 'Revisión técnica', 'activo' => in_array($certificado->estado, ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'EMITIDO'], true)],
+        ['nombre' => 'Revisión técnica', 'activo' => in_array($certificado->estado, ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'FINALIZADO', 'EMITIDO'], true)],
         ['nombre' => 'Seguimiento', 'activo' => true],
     ];
 
-    // Obtiene el responsable del último seguimiento activo.
-    $seguimientoActualDetalle = $certificado->seguimientos->where('estado', 'ACTIVO')->sortByDesc('id')->first()
+    // Busca la etapa vigente; ACTIVO solo se acepta para mostrar trámites históricos.
+    $seguimientoActualDetalle = $certificado->seguimientos
+        ->whereIn('estado', \App\Models\Seguimiento::ESTADOS_MOVIMIENTO_ABIERTO)
+        ->whereNull('fecha_derivacion')
+        ->sortByDesc('id')
+        ->first()
         ?? $certificado->seguimientos->sortByDesc('id')->first();
 
     // Obtiene el primer seguimiento del trámite.

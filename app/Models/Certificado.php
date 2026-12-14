@@ -31,6 +31,7 @@ class Certificado extends Model
         'OBSERVADO' => 'Observado',
         'IMPROCEDENTE' => 'Improcedente',
         'APROBADO' => 'Aprobado',
+        'FINALIZADO' => 'Finalizado',
         'EMITIDO' => 'Emitido',
         'AMPLIADO' => 'Ampliado',
         'UTILIZADO' => 'Utilizado',
@@ -46,7 +47,10 @@ class Certificado extends Model
      */
     public static function estadosDisponiblesParaEdicion(): array
     {
-        return array_diff_key(self::ESTADOS_CERTIFICADO, ['BORRADOR' => true]);
+        return array_diff_key(self::ESTADOS_CERTIFICADO, [
+            'BORRADOR' => true,
+            'FINALIZADO' => true,
+        ]);
     }
 
 
@@ -162,7 +166,8 @@ class Certificado extends Model
             ->exists();
 
         return $this->cumpleTodosLosRequisitos()
-            && (in_array($this->estado, ['APROBADO', 'EMITIDO'], true) || $tramiteFinalizado)
+            && $tramiteFinalizado
+            && in_array($this->estado, ['APROBADO', 'FINALIZADO', 'EMITIDO'], true)
             && !$this->debeMarcarseComoVencido()
             && !in_array($this->estado, ['ANULADO', 'RECHAZADO'], true);
     }
@@ -223,7 +228,7 @@ class Certificado extends Model
 
         // BORRADOR solo está catalogado; queda fuera de las transiciones automáticas.
         // Los estados finales tampoco deben cambiar por vigencia ni por requisitos antiguos.
-        if (in_array($estadoBase, ['BORRADOR', 'ANULADO', 'RECHAZADO', 'CANCELADO', 'NO_ENVIADO', 'IMPROCEDENTE'], true)) {
+        if (in_array($estadoBase, ['BORRADOR', 'ANULADO', 'RECHAZADO', 'CANCELADO', 'NO_ENVIADO', 'IMPROCEDENTE', 'FINALIZADO'], true)) {
             return $estadoBase;
         }
 
@@ -296,7 +301,7 @@ class Certificado extends Model
     public static function claseEstadoCertificado(?string $estado): string
     {
         return match ($estado) {
-            'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'bg-emerald-100 text-emerald-700',
+            'PAGADO', 'APROBADO', 'FINALIZADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'bg-emerald-100 text-emerald-700',
             'NO_ENVIADO', 'CANCELADO', 'IMPROCEDENTE', 'VENCIDO', 'ANULADO', 'RECHAZADO' => 'bg-rose-100 text-rose-700',
             'POR_PAGAR', 'OBSERVADO' => 'bg-amber-100 text-amber-700',
             'BORRADOR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'bg-cyan-100 text-cyan-700',
@@ -319,7 +324,7 @@ class Certificado extends Model
     public static function iconoEstadoCertificado(?string $estado): string
     {
         return match ($estado) {
-            'PAGADO', 'APROBADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'fa-solid fa-circle-check',
+            'PAGADO', 'APROBADO', 'FINALIZADO', 'EMITIDO', 'AMPLIADO', 'UTILIZADO' => 'fa-solid fa-circle-check',
             'OBSERVADO', 'IMPROCEDENTE' => 'fa-solid fa-triangle-exclamation',
             'BORRADOR', 'POR_PAGAR', 'ENVIADO', 'RECEPCIONADO', 'EN_REVISION' => 'fa-regular fa-clock',
             'VENCIDO' => 'fa-solid fa-hourglass-end',

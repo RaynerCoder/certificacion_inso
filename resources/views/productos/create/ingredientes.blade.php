@@ -7,6 +7,19 @@
 
         return $formula === '' ? '-' : preg_replace('/(\d+)/', '<sub>$1</sub>', e($formula));
     };
+
+    // Muestra al menos dos decimales y conserva hasta cinco si el porcentaje tiene mayor precisión.
+    $formatearPorcentajeIngrediente = static function ($porcentaje) {
+        $valor = rtrim(rtrim(number_format((float) $porcentaje, 5, '.', ''), '0'), '.');
+        $partes = explode('.', $valor, 2);
+        $decimales = $partes[1] ?? '';
+
+        if (strlen($decimales) < 2) {
+            $valor .= ($decimales === '' ? '.' : '').str_repeat('0', 2 - strlen($decimales));
+        }
+
+        return str_replace('.', ',', $valor);
+    };
 @endphp
 
 <div class="producto-step" data-producto-step="1">
@@ -62,12 +75,13 @@
                     </div>
 
                     <div id="detalleFormulaQuimicaIngredienteProducto" class="producto-formula-ingrediente" hidden
+                        data-url-consulta-nuevo="{{ route('productos_ingredientes_nuevos_consultar_formula_quimica') }}"
                         data-url-consulta-template="{{ route('productos_ingredientes_consultar_formula_quimica', ['ingrediente' => '__INGREDIENTE__']) }}"
                         data-url-confirmacion-template="{{ route('productos_ingredientes_confirmar_formula_quimica', ['ingrediente' => '__INGREDIENTE__']) }}">
                         <div>
-                            <span class="producto-formula-ingrediente-label">Fórmula química obligatoria</span>
+                            <span class="producto-formula-ingrediente-label">FORMULA QUIMICA</span>
                             <strong id="formulaQuimicaIngredienteProducto">-</strong>
-                            <p id="formulaQuimicaIngredienteAyuda" class="producto-formula-ingrediente-help"></p>
+                            <p id="formulaQuimicaIngredienteAyuda" class="producto-formula-ingrediente-help" hidden></p>
                         </div>
                         <button type="button" id="buscarFormulaQuimicaIngredienteProducto"
                             class="producto-btn producto-btn-secondary producto-formula-ingrediente-button">
@@ -175,7 +189,7 @@
                                     @endif
                                 </td>
                                 <td class="producto-ingredient-percentage">
-                                    {{ rtrim(rtrim(number_format((float) ($ingredienteOld['porcentaje'] ?? 0), 5, '.', ''), '0'), '.') }}%
+                                    {{ $formatearPorcentajeIngrediente($ingredienteOld['porcentaje'] ?? 0) }}%
                                 </td>
                                 <td><span class="producto-pill">{{ $estadoIngrediente }}</span></td>
                                 <td>

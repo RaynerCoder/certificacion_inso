@@ -5,6 +5,15 @@
         ['name' => 'Pagos', 'href' => route('pagos_index')],
     ]">
 
+    @php
+        $vistaPagos = $vistaPagos ?? 'registrados';
+    @endphp
+
+    {{-- Identifica el listado abierto desde la sección correspondiente del menú Pagos. --}}
+    <h2 class="mb-4 text-lg font-semibold text-gray-800">
+        {{ $vistaPagos === 'qr' ? 'Pagos por QR' : 'Pagos registrados' }}
+    </h2>
+
     <style>
         .pagos-table-shell {
             overflow-x: auto;
@@ -47,6 +56,6 @@
 
     {{-- Este listado consulta pagos existentes; el registro se realiza desde el trámite correspondiente. --}}
     <div class="pagos-table-shell">
-        @livewire('datatables.pago-table')
+        @livewire('datatables.pago-table', ['vista' => $vistaPagos])
     </div>
 </x-admin-layout>

@@ -469,6 +469,15 @@
                         </div>
                     </div>
 
+                    {{-- En edición se muestran las fechas guardadas de la relación con la empresa. --}}
+                    @if (isset($responsablesRegistrados))
+                        <x-wire-datetime-picker label="Fecha de registro" id="nuevo_fecha_registro"
+                            name="form_nuevo_fecha_registro" without-time />
+
+                        <x-wire-datetime-picker label="Fecha de baja" id="nuevo_fecha_baja"
+                            name="form_nuevo_fecha_baja" without-time />
+                    @endif
+
                     <x-wire-native-select label="Estado" id="nuevo_estado_responsable">
 
                         <option value="ACTIVO">

@@ -61,6 +61,7 @@ class DatosPruebaSeeder extends Seeder
             FuncionarioSeeder::class,
             FuncionarioCargoSeeder::class,
             PermisoRoleSeeder::class,
+            PermisoAnulacionCertificadoSeeder::class,
             RoleUserSeeder::class,
             PermisoUserSeeder::class,
         ]);

@@ -14,6 +14,7 @@ class DatosProduccionSeeder extends Seeder
         $this->call([
             PermisoSeeder::class,
             SuperAdministradorSeeder::class,
+            PermisoAnulacionCertificadoSeeder::class,
         ]);
     }
 }

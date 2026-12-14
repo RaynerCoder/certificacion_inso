@@ -245,7 +245,7 @@ class GestionTramitadoresService
                 'id_usuario_anterior' => $seguimiento->id_usuario_siguiente,
                 'id_usuario_origen' => $usuarioResponsable->id,
                 'id_usuario_siguiente' => $usuarioDestino->id,
-                'estado' => 'ACTIVO',
+                'estado' => 'OBSERVADO',
             ]);
 
             $this->crearNotificacion(
@@ -292,7 +292,7 @@ class GestionTramitadoresService
         return Seguimiento::query()
             ->with(['certificado.beneficiario.usuario'])
             ->where('id_usuario_siguiente', $idUsuarioTramitador)
-            ->where('estado', 'ACTIVO')
+            ->whereIn('estado', Seguimiento::ESTADOS_MOVIMIENTO_ABIERTO)
             ->whereNull('fecha_derivacion')
             ->whereHas('certificado', fn ($query) => $query
                 ->where('estado', 'OBSERVADO')

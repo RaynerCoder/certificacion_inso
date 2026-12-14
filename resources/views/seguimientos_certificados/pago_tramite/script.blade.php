@@ -118,6 +118,7 @@
             }, 1000);
         }
 
+        
         // GENERACIÓN DEL PRIMER QR
 
         // Prepara la generación inicial del QR cuando la vista lo solicita.

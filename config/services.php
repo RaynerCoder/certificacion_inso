@@ -35,6 +35,16 @@ return [
         ],
     ],
 
+    'super_admin' => [
+        'initial_password' => env('SUPER_ADMIN_PASSWORD'),
+    ],
+
+    // Traducción general de nombres de ingredientes antes de buscarlos en PubChem.
+    'ingredient_translation' => [
+        'url' => env('INGREDIENT_TRANSLATION_URL', 'https://api.mymemory.translated.net/get'),
+        'contact_email' => env('INGREDIENT_TRANSLATION_EMAIL'),
+    ],
+
     /*
     --------------------------------------------------------------------------
     OpenBCB

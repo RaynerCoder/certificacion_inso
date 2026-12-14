@@ -6185,5 +6185,460 @@
                 grid-template-columns: 1fr;
             }
         }
+
+        /* Resumen compacto y ficha completa del producto asociado al trámite. */
+        body.has-product-details-open {
+            overflow: hidden;
+        }
+
+        .tramite-product-summary-card {
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #dbe4ee;
+            border-left: 3px solid #059669;
+            border-radius: 9px;
+            display: grid;
+            gap: 16px;
+            grid-template-columns: 76px minmax(220px, 1.4fr) minmax(220px, 1fr) auto;
+            margin-bottom: 12px;
+            padding: 16px;
+        }
+
+        .tramite-product-summary-media {
+            align-items: center;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 7px;
+            color: #64748b;
+            display: flex;
+            height: 76px;
+            justify-content: center;
+            overflow: hidden;
+            width: 76px;
+        }
+
+        .tramite-product-summary-media img {
+            height: 100%;
+            object-fit: contain;
+            width: 100%;
+        }
+
+        .tramite-product-summary-media i {
+            font-size: 1.45rem;
+        }
+
+        .tramite-product-summary-main,
+        .tramite-product-summary-side {
+            min-width: 0;
+        }
+
+        .tramite-product-summary-main .tramite-product-title {
+            color: #0f172a;
+            font-size: 0.98rem;
+            font-weight: 850;
+            line-height: 1.35;
+            margin: 0 0 6px;
+            overflow-wrap: anywhere;
+        }
+
+        .tramite-product-summary-meta,
+        .tramite-product-summary-parties {
+            color: #475569;
+            display: flex;
+            flex-wrap: wrap;
+            font-size: 0.74rem;
+            gap: 5px 14px;
+            line-height: 1.45;
+        }
+
+        .tramite-product-summary-meta span:first-child {
+            color: #334155;
+            font-weight: 700;
+        }
+
+        .tramite-product-summary-parties {
+            display: grid;
+            gap: 2px;
+            margin-top: 7px;
+        }
+
+        .tramite-product-summary-parties strong {
+            color: #334155;
+        }
+
+        .tramite-product-summary-side {
+            display: grid;
+            gap: 9px;
+            justify-items: start;
+        }
+
+        .tramite-product-toxicity {
+            align-items: center;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            border-radius: 999px;
+            color: #9a3412;
+            display: inline-flex;
+            font-size: 0.7rem;
+            font-weight: 750;
+            gap: 6px;
+            max-width: 100%;
+            padding: 5px 9px;
+        }
+
+        .tramite-product-toxicity i {
+            flex: 0 0 auto;
+        }
+
+        .tramite-product-counts {
+            color: #64748b;
+            display: flex;
+            flex-wrap: wrap;
+            font-size: 0.68rem;
+            gap: 4px 10px;
+        }
+
+        .tramite-product-counts strong {
+            color: #0f172a;
+        }
+
+        .tramite-product-view-button {
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            color: #0f766e;
+            cursor: pointer;
+            display: inline-flex;
+            font: inherit;
+            font-size: 0.75rem;
+            font-weight: 800;
+            gap: 7px;
+            justify-content: center;
+            min-height: 36px;
+            padding: 8px 11px;
+            white-space: nowrap;
+        }
+
+        .tramite-product-view-button:hover {
+            background: #f0fdfa;
+            border-color: #5eead4;
+        }
+
+        .tramite-product-modal-backdrop[hidden] {
+            display: none !important;
+        }
+
+        .tramite-product-modal-backdrop {
+            align-items: center;
+            background: rgba(15, 23, 42, 0.62);
+            display: none;
+            inset: 0;
+            justify-content: center;
+            padding: 20px;
+            position: fixed;
+            z-index: 1100;
+        }
+
+        .tramite-product-modal-backdrop.is-open {
+            display: flex;
+        }
+
+        .tramite-product-modal {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.3);
+            display: flex;
+            flex-direction: column;
+            max-height: min(90vh, 1000px);
+            max-width: 1120px;
+            outline: none;
+            overflow: hidden;
+            width: 100%;
+        }
+
+        .tramite-product-modal-head {
+            align-items: center;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            flex: 0 0 auto;
+            gap: 16px;
+            justify-content: space-between;
+            padding: 16px 20px;
+        }
+
+        .tramite-product-modal-head span {
+            color: #64748b;
+            display: block;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            margin-bottom: 3px;
+            text-transform: uppercase;
+        }
+
+        .tramite-product-modal-head h4 {
+            color: #0f172a;
+            font-size: 1.08rem;
+            line-height: 1.35;
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .tramite-product-modal-head > div {
+            min-width: 0;
+        }
+
+        .tramite-product-modal-close {
+            align-items: center;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 7px;
+            color: #475569;
+            cursor: pointer;
+            display: inline-flex;
+            flex: 0 0 36px;
+            height: 36px;
+            justify-content: center;
+        }
+
+        .tramite-product-modal-close:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .tramite-product-modal-content {
+            min-height: 0;
+            overflow: auto;
+            padding: 18px;
+        }
+
+        .tramite-product-modal-content .tramite-product-body {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-areas:
+                "identificacion quimica"
+                "origen toxicologia"
+                "fabricante toxicologia"
+                "frases frases"
+                "ingredientes ingredientes"
+                "presentaciones presentaciones";
+        }
+
+        .tramite-product-modal-content .tramite-product-section {
+            background: #ffffff;
+            border: 1px solid #dbe4ee;
+            border-radius: 9px;
+            margin: 0;
+            min-width: 0;
+            padding: 14px;
+        }
+
+        .tramite-product-modal-content .tramite-product-section-title {
+            border-bottom: 1px solid #e2e8f0;
+            color: #0f172a;
+            font-size: 0.88rem;
+            margin: 0 0 10px;
+            padding-bottom: 9px;
+        }
+
+        .tramite-product-modal-content .tramite-definition.is-compact {
+            display: grid;
+            gap: 0 18px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin: 0;
+        }
+
+        .tramite-product-modal-content .tramite-definition-row {
+            border-bottom: 1px solid #f1f5f9;
+            display: grid;
+            gap: 4px;
+            grid-template-columns: minmax(100px, 0.85fr) minmax(0, 1.15fr);
+            min-width: 0;
+            padding: 8px 0;
+        }
+
+        .tramite-product-modal-content .tramite-definition-row:last-child,
+        .tramite-product-modal-content .tramite-definition-row:nth-last-child(2):nth-child(odd) {
+            border-bottom: 0;
+        }
+
+        .tramite-product-modal-content .tramite-definition-row dt {
+            color: #64748b;
+            font-size: 0.68rem;
+            font-weight: 750;
+        }
+
+        .tramite-product-modal-content .tramite-definition-row dd {
+            color: #0f172a;
+            font-size: 0.75rem;
+            font-weight: 650;
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(1) { grid-area: identificacion; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(2) { grid-area: origen; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(3) { grid-area: fabricante; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(4) { grid-area: quimica; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(5) { grid-area: toxicologia; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(6) { grid-area: frases; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(7) { grid-area: ingredientes; }
+        .tramite-product-modal-content .tramite-product-section:nth-of-type(8) { grid-area: presentaciones; }
+
+        .tramite-product-phrases-grid {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .tramite-product-phrases-grid h5 {
+            color: #475569;
+            font-size: 0.7rem;
+            margin: 0 0 7px;
+            text-transform: uppercase;
+        }
+
+        .tramite-product-phrases-grid ul {
+            color: #334155;
+            font-size: 0.74rem;
+            line-height: 1.5;
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .tramite-product-phrases-grid li {
+            border-bottom: 1px solid #f1f5f9;
+            padding: 7px 0;
+        }
+
+        .tramite-product-phrases-grid li:last-child {
+            border-bottom: 0;
+        }
+
+        .tramite-product-phrases-grid li strong {
+            color: #0f172a;
+            margin-right: 5px;
+        }
+
+        .tramite-product-phrases-grid p {
+            color: #64748b;
+            font-size: 0.74rem;
+            margin: 0;
+        }
+
+        .tramite-product-modal-content .tramite-table-wrap {
+            max-width: 100%;
+            overflow-x: auto;
+        }
+
+        @media (max-width: 900px) {
+            .tramite-product-summary-card {
+                grid-template-columns: 68px minmax(0, 1fr) auto;
+            }
+
+            .tramite-product-summary-media {
+                height: 68px;
+                width: 68px;
+            }
+
+            .tramite-product-summary-side {
+                grid-column: 2;
+                grid-row: 2;
+            }
+
+            .tramite-product-view-button {
+                grid-column: 3;
+                grid-row: 1 / span 2;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .tramite-product-modal-content .tramite-product-body {
+                grid-template-columns: 1fr;
+                grid-template-areas:
+                    "identificacion"
+                    "origen"
+                    "fabricante"
+                    "quimica"
+                    "toxicologia"
+                    "frases"
+                    "ingredientes"
+                    "presentaciones";
+            }
+
+            .tramite-product-modal-content .tramite-definition.is-compact,
+            .tramite-product-phrases-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .tramite-product-summary-card {
+                align-items: start;
+                gap: 10px;
+                grid-template-columns: 56px minmax(0, 1fr);
+                padding: 12px;
+            }
+
+            .tramite-product-summary-media {
+                height: 56px;
+                width: 56px;
+            }
+
+            .tramite-product-summary-side,
+            .tramite-product-view-button {
+                grid-column: 1 / -1;
+                grid-row: auto;
+            }
+
+            .tramite-product-view-button {
+                width: 100%;
+            }
+
+            .tramite-product-modal-backdrop {
+                padding: 8px;
+            }
+
+            .tramite-product-modal {
+                max-height: 94vh;
+            }
+
+            .tramite-product-modal-head,
+            .tramite-product-modal-content {
+                padding: 12px;
+            }
+
+            .tramite-product-modal-content .tramite-product-body,
+            .tramite-product-modal-content .tramite-definition.is-compact,
+            .tramite-product-phrases-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .tramite-product-modal-content .tramite-product-body {
+                grid-template-areas:
+                    "identificacion"
+                    "origen"
+                    "fabricante"
+                    "quimica"
+                    "toxicologia"
+                    "frases"
+                    "ingredientes"
+                    "presentaciones";
+            }
+
+            .tramite-product-modal-content .tramite-definition-row,
+            .tramite-product-modal-content .tramite-definition-row:nth-last-child(2):nth-child(odd) {
+                border-bottom: 1px solid #f1f5f9;
+            }
+
+            .tramite-product-modal-content .tramite-definition-row:last-child {
+                border-bottom: 0;
+            }
+        }
     </style>
 

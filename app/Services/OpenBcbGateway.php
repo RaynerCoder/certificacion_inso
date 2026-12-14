@@ -4,13 +4,10 @@ namespace App\Services;
 
 class OpenBcbGateway
 {
-    /**
-     * Genera el QR utilizando el servicio configurado.
-     *
-     * En modo "mock" utiliza nuestro simulador local.
-     * En modo "real" envía la solicitud a OpenBCB.
-     */
-    public function generarQr(array $datos): array
+    //Genera el QR utilizando el servicio configurado.    
+    //En modo "mock" utiliza nuestro simulador local.
+    //En modo "real" envía la solicitud a OpenBCB.
+    public function generarQrGateway(array $datos): array
     {
         //Mientras OpenBCB no esté disponible, trabajamos con OpenBcbMockService para continuar las pruebas.
         if ($this->usarSimulador()) {
@@ -23,7 +20,7 @@ class OpenBcbGateway
 
 
     // Consulta el estado y las órdenes relacionadas con un QR.
-    public function consultarQr(string $idQr): array
+    public function consultarQrGateway(string $idQr): array
     {
         // En modo mock consulta la respuesta preparada en el simulador.
         if ($this->usarSimulador()) {
@@ -46,13 +43,4 @@ class OpenBcbGateway
         return config('services.openbcb.mode') === 'mock';
     }
 
-
- 
-
 }
-
-
-/*
-generarQr()   → POST /v1/qr
-consultarQr() → GET /v1/qr/{idQR}
-*/
