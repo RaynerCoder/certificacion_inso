@@ -14,6 +14,12 @@
 
         // Campos principales del inicio de tramite.
         const tipoSelect = document.getElementById('form_id_tipo_certificado');
+        const tiposCertificadosTramite = Array.from(tipoSelect?.options || [])
+            .filter((opcion) => opcion.value !== '')
+            .map((opcion) => ({
+                id: String(opcion.value),
+                nombre: opcion.dataset.label || opcion.textContent.trim(),
+            }));
         const beneficiarioSelect = document.getElementById('form_id_persona_beneficiario');
         const tramitadorSelect = document.getElementById('form_id_persona_tramitador');
         const selectorBeneficiario = document.querySelector('[data-tramite-select="beneficiario"]');
