@@ -33,7 +33,7 @@
                     Volver
                 </x-wire-button>
 
-                @if ($pago->tipo_pago !== 'QR' && auth()->user()?->puede('pagos.validar'))
+                @if ($pago->tipo_pago !== 'QR')
                     <x-wire-button href="{{ route('pagos_edit', $pago) }}" blue>
                         <i class="fa-solid fa-pen" aria-hidden="true"></i>
                         Editar pago

@@ -119,8 +119,7 @@ class SeguimientoController extends Controller
     // Abre el formulario para iniciar una solicitud de tramite.
     public function create(ImportadorTramitesLote $importadorTramitesLote)
     {
-        // El inicio de tramite solo requiere solicitante, tipo y documentos.
-        // Si el certificado requiere pago, el trámite se guarda pendiente antes de enviarlo a revisión.
+        // Abre el formulario para iniciar un tramite y adjuntar sus documentos.
         return view('seguimientos_certificados.nuevo_tramite.index', array_merge(
             $this->datosFormularioTramite(),
             [
@@ -252,7 +251,7 @@ class SeguimientoController extends Controller
             );
 
             if ($tramiteRequierePago) {
-                // Registra el monto que deberá pagarse mediante OpenBCB.
+                // Registra un pago por el costo configurado para este tramite.
                 $this->registrarPagoPendiente($certificado, $tipoCertificado);
 
                 // Permite encontrar el trámite aunque el usuario salga sin pagar.
@@ -387,8 +386,9 @@ class SeguimientoController extends Controller
         ]);
     }
 
-    // Crea el pago pendiente y lo relaciona con el certificado.
-    private function registrarPagoPendiente(Certificado $certificado, TipoCertificado $tipoCertificado): void{
+    // Registra un pago pendiente por el costo configurado para el tramite.
+    private function registrarPagoPendiente(Certificado $certificado, TipoCertificado $tipoCertificado): void
+    {
         $pago = Pago::create([
             'id_procedencia' => 1,
             'tipo_pago' => 'QR',

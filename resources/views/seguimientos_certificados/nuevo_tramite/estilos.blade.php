@@ -1188,5 +1188,6 @@
         .despacho-campo-unidad {
             grid-column: span 12;
         }
+
     }
 </style>

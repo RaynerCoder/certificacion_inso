@@ -53,9 +53,6 @@ return [
     */
 
     'openbcb' => [
-        // Usa el API de pruebas de OpenBCB.
-        'mode' => env('OPENBCB_MODE', 'real'),
-
         // Lee la conexión y credenciales desde .env.
         'base_url' => env('OPENBCB_BASE_URL'),
         'entity_id' => env('OPENBCB_ENTITY_ID'),
@@ -63,9 +60,11 @@ return [
         'shared_secret' => env('OPENBCB_SHARED_SECRET'),
         'access_token' => env('OPENBCB_ACCESS_TOKEN'),
 
-        // Rutas del API para consultar la entidad, crear el QR y consultar su estado.
+        // Rutas del API para consultar la entidad, crear o actualizar cuentas y operar QR.
         'endpoints' => [
             'entidad' => env('OPENBCB_ENTIDAD_ENDPOINT'),
+            'cuenta_crear' => env('OPENBCB_CUENTA_CREAR_ENDPOINT'),
+            'cuenta_actualizar' => env('OPENBCB_CUENTA_ACTUALIZAR_ENDPOINT'),
             'qr_crear' => env('OPENBCB_QR_CREAR_ENDPOINT'),
             'qr_consultar' => env('OPENBCB_QR_CONSULTAR_ENDPOINT'),
         ],
@@ -78,6 +77,10 @@ return [
             'cta_destino' => env('OPENBCB_QR_CTA_DESTINO'),
             'cod_moneda' => env('OPENBCB_QR_COD_MONEDA', 'BOB'),
             'codigo_servicio' => env('OPENBCB_QR_CODIGO_SERVICIO', '0'),
+        ],
+
+        'notification' => [
+            'token' => env('OPENBCB_NOTIFICACION_TOKEN'),
         ],
     ],
 

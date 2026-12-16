@@ -15,14 +15,11 @@
     @php
         // Opciones listas para los selectores con búsqueda.
         $personasSelect = collect($personas ?? [])->values();
-
         $tiposCertificadosSelect = collect($tiposCertificados ?? [])
-            ->map(
-                fn($tipoCertificado) => [
-                    'id' => $tipoCertificado->id,
-                    'nombre' => $tipoCertificado->nombre,
-                ],
-            )
+            ->map(fn ($tipoCertificado) => [
+                'id' => $tipoCertificado->id,
+                'nombre' => $tipoCertificado->nombre,
+            ])
             ->values();
 
         // Conserva los valores seleccionados cuando Laravel devuelve errores.

@@ -56,7 +56,6 @@
                 'detalle' => 'Consultar los pagos registrados y abrir el trámite relacionado.',
                 'icono' => 'fa-solid fa-credit-card',
                 'color' => 'verde',
-                'permiso' => ['pagos.ver', 'pagos.validar'],
                 'ruta' => $ruta('pagos_index'),
             ],
         ];
@@ -67,7 +66,6 @@
             ['titulo' => 'Tipos de certificado', 'permiso' => ['tipos_certificados.gestionar', 'tipos_certificados.configurar'], 'ruta' => $ruta('tipos_certificados_index')],
             ['titulo' => 'Requisitos', 'permiso' => 'requisitos.ver', 'ruta' => $ruta('requisitos_index')],
             ['titulo' => 'Plantillas', 'permiso' => 'plantillas_certificados.ver', 'ruta' => $ruta('certificados_plantillas_index')],
-            ['titulo' => 'Pagos', 'permiso' => 'pagos.ver', 'ruta' => $ruta('pagos_index')],
         ];
     @endphp
 
@@ -296,13 +294,13 @@
 
         <div class="inicio-grid">
             @foreach ($modulosPrincipales as $modulo)
-                @permiso($modulo['permiso'])
+                @if (!isset($modulo['permiso']) || auth()->user()?->puede($modulo['permiso']))
                     <a class="inicio-card is-{{ $modulo['color'] }}" href="{{ $modulo['ruta'] }}">
                         <span class="inicio-card-icon"><i class="{{ $modulo['icono'] }}"></i></span>
                         <h2 class="inicio-card-title">{{ $modulo['titulo'] }}</h2>
                         <p class="inicio-card-text">{{ $modulo['detalle'] }}</p>
                     </a>
-                @endpermiso
+                @endif
             @endforeach
         </div>
 

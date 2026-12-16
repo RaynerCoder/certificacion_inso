@@ -86,6 +86,10 @@
         'certificados.emitir',
     ];
 
+    // Mantiene abierto Interoperabilidad mientras se navega por las pantallas de OpenBCB.
+    $menuOpenBcbActivo = ($activo(['pagos_openbcb_']) && !request()->routeIs('pagos_openbcb_mostrar_pago'))
+        || request()->routeIs('interoperabilidad_openbcb_entidad_cuentas');
+
     // Estructura del menú: Menú va primero, luego Configuración y después los módulos.
     $links = [
         [
@@ -207,7 +211,6 @@
             'icon' => 'fa-solid fa-credit-card',
             'href' => $href('pagos_index'),
             'active' => $activo(['pagos_']) && !request()->routeIs('pagos_openbcb_mostrar_pago'),
-            'permission' => ['pagos.ver', 'pagos.validar'],
         ],
         // [
         //     // El modulo queda visible solo para personal INSO mientras se completa su logica.
@@ -232,32 +235,25 @@
         //     ],
         // ],
         [
-            'name' => 'OpenBCB',
-            'description' => 'Prototipo QR y VUCE',
-            'icon' => 'fa-solid fa-qrcode',
-            'active' => $activo(['pagos_openbcb_']) && !request()->routeIs('pagos_openbcb_mostrar_pago'),
+            'name' => 'Interoperabilidad',
+            'description' => 'Servicios externos',
+            'icon' => 'fa-solid fa-diagram-project',
+            'active' => $menuOpenBcbActivo,
             'permission' => ['pagos.ver', 'pagos.validar'],
             'submenu' => [
                 [
-                    'name' => 'Pantallas usuario',
-                    'icon' => 'fa-solid fa-mobile-screen-button',
-                    'href' => $href('pagos_openbcb_usuario'),
-                    'active' => request()->routeIs('pagos_openbcb_usuario'),
-                    'permission' => ['pagos.ver', 'pagos.validar'],
-                ],
-                [
-                    'name' => 'Administración',
-                    'icon' => 'fa-solid fa-table-list',
-                    'href' => $href('pagos_openbcb_administracion'),
-                    'active' => request()->routeIs('pagos_openbcb_administracion'),
-                    'permission' => ['pagos.ver', 'pagos.validar'],
-                ],
-                [
-                    'name' => 'Integración VUCE',
-                    'icon' => 'fa-solid fa-paper-plane',
-                    'href' => $href('pagos_openbcb_integracion'),
-                    'active' => request()->routeIs('pagos_openbcb_integracion'),
-                    'permission' => ['pagos.ver', 'pagos.validar'],
+                    'name' => 'OpenBCB',
+                    'icon' => 'fa-solid fa-building-columns',
+                    'active' => $menuOpenBcbActivo,
+                    'submenu' => [
+                        [
+                            'name' => 'Entidad y cuentas',
+                            'icon' => 'fa-solid fa-landmark',
+                            'href' => $href('interoperabilidad_openbcb_entidad_cuentas'),
+                            'active' => request()->routeIs('interoperabilidad_openbcb_entidad_cuentas'),
+                            'permission' => ['pagos.ver', 'pagos.validar'],
+                        ],
+                    ],
                 ],
             ],
         ],
@@ -506,19 +502,56 @@
                                 @continue(isset($item['visible']) && !$item['visible'])
 
                                 <li>
-                                    <a href="{{ $item['href'] }}"
-                                        class="cert-submenu-link {{ !empty($item['active']) ? 'is-active' : '' }} {{ !empty($item['disabled']) ? 'is-disabled' : '' }}"
-                                        @if (!empty($item['disabled'])) aria-disabled="true" onclick="return false;" @endif>
-                                        <span class="cert-submenu-icon">
-                                            <i class="{{ $item['icon'] }}"></i>
-                                        </span>
+                                    @if (isset($item['submenu']))
+                                        @php
+                                            // Identifica el submenu anidado de cada integración.
+                                            $submenuAnidadoId = 'submenu-' . Str::slug($link['name'] . '-' . $item['name']);
+                                        @endphp
 
-                                        <span class="flex-1">{{ $item['name'] }}</span>
+                                        <button type="button"
+                                            class="cert-submenu-link cert-submenu-toggle {{ !empty($item['active']) ? 'is-active' : '' }}"
+                                            aria-controls="{{ $submenuAnidadoId }}"
+                                            aria-expanded="{{ !empty($item['active']) ? 'true' : 'false' }}"
+                                            data-collapse-toggle="{{ $submenuAnidadoId }}">
+                                            <span class="cert-submenu-icon"><i class="{{ $item['icon'] }}"></i></span>
+                                            <span class="flex-1">{{ $item['name'] }}</span>
+                                            <i class="fa-solid fa-chevron-down cert-submenu-chevron"></i>
+                                        </button>
 
-                                        @if (!empty($item['disabled']))
-                                            <span class="cert-module-pill">Pronto</span>
-                                        @endif
-                                    </a>
+                                        <ul id="{{ $submenuAnidadoId }}"
+                                            class="cert-submenu cert-submenu-nested {{ !empty($item['active']) ? '' : 'hidden' }}">
+                                            @foreach ($item['submenu'] as $subitem)
+                                                @continue(isset($subitem['permission']) && !$puedeVerModulo($subitem['permission']))
+                                                @continue(isset($subitem['visible']) && !$subitem['visible'])
+
+                                                <li>
+                                                    <a href="{{ $subitem['href'] }}"
+                                                        class="cert-submenu-link {{ !empty($subitem['active']) ? 'is-active' : '' }} {{ !empty($subitem['disabled']) ? 'is-disabled' : '' }}"
+                                                        @if (!empty($subitem['disabled'])) aria-disabled="true" onclick="return false;" @endif>
+                                                        <span class="cert-submenu-icon"><i class="{{ $subitem['icon'] }}"></i></span>
+                                                        <span class="flex-1">{{ $subitem['name'] }}</span>
+                                                        @if (!empty($subitem['disabled']))
+                                                            <span class="cert-module-pill">Pronto</span>
+                                                        @endif
+                                                    </a>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <a href="{{ $item['href'] }}"
+                                            class="cert-submenu-link {{ !empty($item['active']) ? 'is-active' : '' }} {{ !empty($item['disabled']) ? 'is-disabled' : '' }}"
+                                            @if (!empty($item['disabled'])) aria-disabled="true" onclick="return false;" @endif>
+                                            <span class="cert-submenu-icon">
+                                                <i class="{{ $item['icon'] }}"></i>
+                                            </span>
+
+                                            <span class="flex-1">{{ $item['name'] }}</span>
+
+                                            @if (!empty($item['disabled']))
+                                                <span class="cert-module-pill">Pronto</span>
+                                            @endif
+                                        </a>
+                                    @endif
                                 </li>
                             @endforeach
                         </ul>

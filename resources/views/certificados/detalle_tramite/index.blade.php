@@ -506,18 +506,15 @@
     // REGISTRO MANUAL DEL PAGO PARA FUNCIONARIOS
     // -----------------------------------------------------------------------------
 
-    // Puede registrar si el trámite requiere pago, aún no existe uno
-    // y el usuario tiene los permisos correspondientes.
+    // Puede registrar si el tramite requiere pago, aun no existe uno y es personal interno autorizado para atenderlo.
     $puedeRegistrarPago = $requierePagoTramite
         && !$tienePagoRegistrado
         && !$esSolicitante
-        && (auth()->user()?->puede('pagos.validar') ?? false)
         && ($puedeAsignarTecnico || $puedeRevisarRequisitos);
 
-    // Puede editar un pago existente si tiene permiso para validarlo.
+    // Puede editar un pago existente si el usuario es personal interno.
     $puedeEditarPago = $tienePagoRegistrado
-        && !$esSolicitante
-        && (auth()->user()?->puede('pagos.validar') ?? false);
+        && !$esSolicitante;
 
     $idPagoSolicitado = old('form_id_pago', request('editar_pago'));
     $pagoEditando = $puedeEditarPago && (int) $idPagoSolicitado === (int) $pagoPrincipalTramite?->id

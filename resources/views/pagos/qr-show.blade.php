@@ -47,9 +47,8 @@
                 <article class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-4">
                         <div>
-                            <h3 class="font-semibold text-slate-800">Registro QR #{{ $qr->id }}</h3>
+                            <h3 class="font-semibold text-slate-800">Información del código QR</h3>
                         </div>
-                        <span class="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">Pago #{{ $qr->id_pago }}</span>
                     </div>
 
                     <div class="grid gap-x-8 px-5 py-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -68,11 +67,11 @@
                         @forelse ($qr->ordenes as $orden)
                             <div class="mb-4 rounded-md border border-slate-200 p-4 last:mb-0">
                                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                    <h5 class="font-semibold text-slate-800">Orden #{{ $orden->id }}</h5>
+                                    <h5 class="font-semibold text-slate-800">Orden de pago</h5>
                                     <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{{ $orden->estado ?: 'Sin estado' }}</span>
                                 </div>
                                 <dl class="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-                                    <div class="border-b border-slate-100 py-2"><dt class="text-xs font-semibold uppercase text-slate-500">Código de orden</dt><dd class="mt-1 break-all text-sm text-slate-800">{{ $orden->codigo_orden_destinatario ?: 'Sin dato' }} <span class="block text-xs text-slate-500">QR relacionado #{{ $orden->id_pagos_openbcb }}</span></dd></div>
+                                    <div class="border-b border-slate-100 py-2"><dt class="text-xs font-semibold uppercase text-slate-500">Código de orden</dt><dd class="mt-1 break-all text-sm text-slate-800">{{ $orden->codigo_orden_destinatario ?: 'Sin dato' }}</dd></div>
                                     <div class="border-b border-slate-100 py-2"><dt class="text-xs font-semibold uppercase text-slate-500">Importe y moneda</dt><dd class="mt-1 text-sm text-slate-800">{{ number_format((float) $orden->importe, 2, ',', '.') }} {{ $orden->cod_moneda ?: '' }}</dd></div>
                                     <div class="border-b border-slate-100 py-2"><dt class="text-xs font-semibold uppercase text-slate-500">Fecha de operación</dt><dd class="mt-1 text-sm text-slate-800">{{ $mostrarFecha($orden->fecha_operacion) }}</dd></div>
                                     <div class="border-b border-slate-100 py-2"><dt class="text-xs font-semibold uppercase text-slate-500">Originante</dt><dd class="mt-1 break-words text-sm text-slate-800">{{ $orden->nombre_originante ?: 'Sin nombre' }} · CI/NIT: {{ $orden->ci_nit_originante ?: 'Sin dato' }}</dd></div>

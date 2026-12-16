@@ -13,9 +13,12 @@ use Illuminate\Support\Facades\DB;
 
 class ConfirmarPagoOpenBcbService
 {
-    // Registra el pago y crea un nuevo seguimiento EN_REVISION para continuar el trámite
-    public function confirmarPago(PagoOpenBcb $pagoOpenBcb, array $ordenOpenBcb): bool
-    {
+    // Valida el pago, guarda la orden y avanza el tramite en una transaccion.
+    public function confirmarPago(
+        PagoOpenBcb $pagoOpenBcb,
+        array $ordenOpenBcb,
+        array $datosOrden
+    ): bool {
         $estadoOrden = strtoupper(trim((string) data_get($ordenOpenBcb, 'estado')));
         $importeOrden = data_get($ordenOpenBcb, 'importe');
         $monedaOrden = strtoupper(trim((string) data_get($ordenOpenBcb, 'codMoneda')));
@@ -31,7 +34,12 @@ class ConfirmarPagoOpenBcbService
             return false;
         }
 
-        return DB::transaction(function () use ($pagoOpenBcb, $importeOrden): bool {
+        return DB::transaction(function () use (
+            $pagoOpenBcb,
+            $importeOrden,
+            $ordenOpenBcb,
+            $datosOrden
+        ): bool {
             // Bloquea el pago para evitar confirmaciones simultáneas duplicadas.
             $pago = Pago::query()
                 ->lockForUpdate()
@@ -44,6 +52,20 @@ class ConfirmarPagoOpenBcbService
             ) {
                 return false;
             }
+
+            // Guarda la orden solo despues de validar el monto y la moneda.
+            $idOrdenDestinatario = trim(
+                (string) data_get($ordenOpenBcb, 'idOrdenDestinatario', '')
+            );
+
+            if ($idOrdenDestinatario === '') {
+                return false;
+            }
+
+            $pagoOpenBcb->ordenes()->updateOrCreate(
+                ['codigo_orden_destinatario' => $idOrdenDestinatario],
+                $datosOrden
+            );
 
             // Guarda la fecha de validación una sola vez.
             if (! $pago->fecha_validacion) {

@@ -2,7 +2,6 @@
     document.addEventListener('DOMContentLoaded', () => {
         // Requisitos disponibles por tipo de tramite; se cargan desde el controlador.
         const requisitosPorTipo = @json($requisitosPorTipoCertificado);
-        const tiposCertificadosTramite = @json($tiposCertificadosSelect);
         const dependenciasPorTipo = @json($dependenciasPorTipoCertificado ?? []);
         const certificadosVigentesPorPersona = @json($certificadosVigentesPorPersona ?? []);
         const personasTramite = @json($personasSelect);
@@ -21,243 +20,13 @@
         const selectorTramitador = document.querySelector('[data-tramite-select="tramitador"]');
         const selectorTipoCertificado = document.querySelector('[data-tramite-select="tipo-certificado"]');
         const contenedorRequisitos = document.getElementById('contenedorDocumentosTramite');
-        const seccionFormularioPrueba = document.getElementById('seccionFormularioPrueba');
-        const listaLineasDespacho = document.getElementById('listaLineasDespacho');
-        const botonAgregarLineaDespacho = document.querySelector('[data-agregar-linea-despacho]');
-        const camposLineaDespacho = Object.fromEntries(
-            Array.from(seccionFormularioPrueba?.querySelectorAll('[data-campo-linea]') || [])
-                .map((campo) => [campo.dataset.campoLinea, campo])
-        );
-        const errorLineaDespacho = document.getElementById('errorLineaDespacho');
-        const contadorLineasDespacho = document.getElementById('contadorLineasDespacho');
         const progresoTexto = document.getElementById('requisitosProgresoTexto');
         const progresoBarra = document.getElementById('requisitosProgresoBar');
         const progresoControl = progresoBarra?.closest('[role="progressbar"]');
         const resumenDocumentos = document.getElementById('resumenDocumentosTramite');
         const resumenDocumentosTexto = document.getElementById('resumenDocumentosTexto');
         const resumenDocumentosBarra = document.getElementById('resumenDocumentosBarra');
-        const nombreCertificadoPruebaTemporal = 'certificado prueba qr';
         let idBeneficiarioAnterior = '';
-        let catalogoDespachoActual = { productos: [], unidades: [] };
-        let solicitudCatalogoDespacho = 0;
-
-        // Muestra el diseño temporal solo al seleccionar el certificado de prueba existente.
-        function actualizarVisibilidadFormularioPrueba() {
-            const nombreTipo = tipoSelect?.selectedOptions?.[0]?.textContent || '';
-            const nombreNormalizado = nombreTipo
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '')
-                .trim()
-                .toLocaleLowerCase('es');
-
-            if (seccionFormularioPrueba) {
-                seccionFormularioPrueba.hidden = !nombreNormalizado.includes(nombreCertificadoPruebaTemporal);
-            }
-        }
-
-        // Reemplaza las opciones de un selector con datos recibidos del servidor.
-        function actualizarOpcionesDespacho(select, opciones, textoInicial) {
-            if (!select) {
-                return;
-            }
-
-            const opcionesSelect = [new Option(textoInicial, '')];
-            (opciones || []).forEach((opcion) => {
-                opcionesSelect.push(new Option(opcion.nombre, String(opcion.id)));
-            });
-            select.replaceChildren(...opcionesSelect);
-            select.disabled = !opciones?.length;
-        }
-
-        // Muestra solo productos activos del beneficiario y catálogos reales del sistema.
-        async function cargarCatalogosDespacho() {
-            const idBeneficiario = String(beneficiarioSelect?.value || '');
-            const numeroSolicitud = ++solicitudCatalogoDespacho;
-
-            catalogoDespachoActual = { productos: [], unidades: [] };
-            actualizarOpcionesDespacho(
-                camposLineaDespacho.producto,
-                [],
-                idBeneficiario ? 'Cargando productos registrados…' : 'Seleccione primero un beneficiario'
-            );
-            actualizarOpcionesDespacho(camposLineaDespacho.presentacion, [], 'Seleccione primero un producto');
-            actualizarOpcionesDespacho(camposLineaDespacho.unidad, [], 'Cargando unidades del catálogo…');
-
-            if (listaLineasDespacho) {
-                listaLineasDespacho.querySelectorAll('[data-linea-producto]').forEach((linea) => linea.remove());
-                actualizarLineasDespacho();
-            }
-
-            if (!idBeneficiario || !seccionFormularioPrueba?.dataset.urlProductos) {
-                actualizarOpcionesDespacho(camposLineaDespacho.unidad, [], 'Seleccione un beneficiario');
-                return;
-            }
-
-            const url = new URL(seccionFormularioPrueba.dataset.urlProductos, window.location.origin);
-            url.searchParams.set('id_persona_beneficiario', idBeneficiario);
-
-            try {
-                const respuesta = await fetch(url, {
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
-                });
-
-                if (!respuesta.ok) {
-                    throw new Error('No fue posible consultar los catálogos.');
-                }
-
-                const datos = await respuesta.json();
-                if (numeroSolicitud !== solicitudCatalogoDespacho) {
-                    return;
-                }
-
-                catalogoDespachoActual = {
-                    productos: Array.isArray(datos.productos) ? datos.productos : [],
-                    unidades: Array.isArray(datos.unidades) ? datos.unidades : [],
-                };
-
-                actualizarOpcionesDespacho(
-                    camposLineaDespacho.producto,
-                    catalogoDespachoActual.productos,
-                    catalogoDespachoActual.productos.length
-                        ? 'Seleccione un producto registrado'
-                        : 'Este beneficiario no tiene productos registrados vigentes'
-                );
-                actualizarOpcionesDespacho(
-                    camposLineaDespacho.unidad,
-                    catalogoDespachoActual.unidades,
-                    catalogoDespachoActual.unidades.length
-                        ? 'Seleccione una unidad de medida'
-                        : 'No hay unidades activas en el catálogo'
-                );
-            } catch (error) {
-                if (numeroSolicitud !== solicitudCatalogoDespacho) {
-                    return;
-                }
-
-                actualizarOpcionesDespacho(camposLineaDespacho.producto, [], 'No se pudieron cargar los productos');
-                actualizarOpcionesDespacho(camposLineaDespacho.unidad, [], 'No se pudo cargar el catálogo de unidades');
-            }
-        }
-
-        // Las presentaciones disponibles dependen del producto registrado seleccionado.
-        camposLineaDespacho.producto?.addEventListener('change', () => {
-            const producto = catalogoDespachoActual.productos.find(
-                (opcion) => String(opcion.id) === String(camposLineaDespacho.producto.value)
-            );
-            const presentaciones = producto?.presentaciones || [];
-
-            actualizarOpcionesDespacho(
-                camposLineaDespacho.presentacion,
-                presentaciones,
-                presentaciones.length ? 'Seleccione una presentación autorizada' : 'No hay presentaciones autorizadas'
-            );
-        });
-
-        // Actualiza el contador, la numeración y el mensaje vacío de la tabla.
-        function actualizarLineasDespacho() {
-            const lineas = Array.from(listaLineasDespacho?.querySelectorAll('[data-linea-producto]') || []);
-            const filaVacia = listaLineasDespacho?.querySelector('[data-estado-vacio]');
-
-            if (filaVacia) {
-                filaVacia.hidden = lineas.length > 0;
-            }
-
-            if (contadorLineasDespacho) {
-                contadorLineasDespacho.textContent = `${lineas.length} ${lineas.length === 1 ? 'producto' : 'productos'}`;
-            }
-
-            lineas.forEach((linea, indice) => {
-                const numero = linea.querySelector('[data-numero-linea]');
-                const botonQuitar = linea.querySelector('[data-quitar-linea]');
-
-                if (numero) {
-                    numero.textContent = String(indice + 1);
-                }
-
-                if (botonQuitar) {
-                    botonQuitar.setAttribute('aria-label', `Quitar producto ${indice + 1}`);
-                }
-            });
-        }
-
-        // Copia el grupo ingresado como una fila de texto dentro del resumen visual.
-        function agregarProductoALaTabla() {
-            const valores = Object.fromEntries(
-                Object.entries(camposLineaDespacho).map(([nombre, campo]) => [nombre, campo?.value.trim() || ''])
-            );
-            const etiquetas = Object.fromEntries(
-                Object.entries(camposLineaDespacho).map(([nombre, campo]) => [
-                    nombre,
-                    campo instanceof HTMLSelectElement
-                        ? campo.selectedOptions[0]?.textContent?.trim() || ''
-                        : campo?.value.trim() || '',
-                ])
-            );
-            const camposCompletos = Object.values(valores).every((valor) => valor !== '');
-
-            if (!camposCompletos || !listaLineasDespacho) {
-                if (errorLineaDespacho) {
-                    errorLineaDespacho.hidden = false;
-                }
-                return;
-            }
-
-            if (errorLineaDespacho) {
-                errorLineaDespacho.hidden = true;
-            }
-
-            const nuevaLinea = document.createElement('tr');
-            nuevaLinea.dataset.lineaProducto = '';
-
-            const celdaNumero = document.createElement('td');
-            celdaNumero.className = 'despacho-celda-numero';
-            const numero = document.createElement('span');
-            numero.dataset.numeroLinea = '';
-            celdaNumero.appendChild(numero);
-            nuevaLinea.appendChild(celdaNumero);
-
-            ['producto', 'presentacion', 'lote', 'cantidad', 'unidad'].forEach((nombre) => {
-                const celda = document.createElement('td');
-                celda.textContent = etiquetas[nombre];
-                nuevaLinea.appendChild(celda);
-            });
-
-            const celdaAccion = document.createElement('td');
-            celdaAccion.className = 'despacho-celda-accion';
-            const botonQuitar = document.createElement('button');
-            botonQuitar.type = 'button';
-            botonQuitar.className = 'despacho-quitar-linea';
-            botonQuitar.dataset.quitarLinea = '';
-            botonQuitar.setAttribute('aria-label', 'Quitar producto');
-            botonQuitar.textContent = 'Quitar';
-            celdaAccion.appendChild(botonQuitar);
-            nuevaLinea.appendChild(celdaAccion);
-
-            listaLineasDespacho.appendChild(nuevaLinea);
-            actualizarLineasDespacho();
-
-            Object.values(camposLineaDespacho).forEach((campo) => {
-                campo.value = '';
-            });
-            camposLineaDespacho.producto?.dispatchEvent(new Event('change', { bubbles: true }));
-            camposLineaDespacho.producto?.focus();
-        }
-
-        // Agrega los campos solo a la tabla en pantalla; aún no los guarda en el servidor.
-        botonAgregarLineaDespacho?.addEventListener('click', agregarProductoALaTabla);
-
-        // Quita una fila del resumen visual y actualiza su numeración.
-        listaLineasDespacho?.addEventListener('click', (evento) => {
-            const botonQuitar = evento.target.closest('[data-quitar-linea]');
-            const linea = botonQuitar?.closest('[data-linea-producto]');
-
-            if (linea) {
-                linea.remove();
-                actualizarLineasDespacho();
-            }
-        });
-
         // Botón principal del formulario.
         const botonRegistrarTramite = document.getElementById('botonRegistrarTramite');
         const textoBotonRegistrarTramite = document.getElementById('textoBotonRegistrarTramite');
@@ -1230,12 +999,9 @@
         beneficiarioSelect?.addEventListener('change', () => {
             cargarTramitadoresDelBeneficiario();
             cargarTiposCertificadosDelBeneficiario();
-            cargarCatalogosDespacho();
-            actualizarVisibilidadFormularioPrueba();
         });
         tipoSelect?.addEventListener('change', () => {
             renderRequisitos();
-            actualizarVisibilidadFormularioPrueba();
         });
 
         // Estado inicial del formulario al abrir la pagina.
@@ -1245,10 +1011,7 @@
             pintarSelectorTramite(selectorTipoCertificado, tipoSelect?.value || '');
             cargarTramitadoresDelBeneficiario();
             cargarTiposCertificadosDelBeneficiario();
-            cargarCatalogosDespacho();
             renderRequisitos();
-            actualizarVisibilidadFormularioPrueba();
-            actualizarLineasDespacho();
         }, 50);
     });
 </script>

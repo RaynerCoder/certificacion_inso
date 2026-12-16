@@ -29,6 +29,8 @@ use App\Models\Certificado;
 use App\Http\Controllers\TipoEvidenciaController;
 use App\Http\Controllers\TramitadorController;
 use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\OpenBcbEntidadController;
+use App\Http\Controllers\OpenBcbCuentaController;
 use App\Http\Controllers\OpenBcbPagoController;
 
 use Illuminate\Support\Facades\Route;
@@ -525,25 +527,50 @@ Route::get('/procedencias/{procedencia}',[ProcedenciaController::class, 'show'])
 /* =========================
    PAGO
 ========================= */
-Route::get('/pagos', [PagoController::class, 'index'])->name('pagos_index')->middleware('permiso:pagos.ver,pagos.validar');
-Route::view('/pagos/openbcb/prototipo', 'pagos.openbcb.usuario')->name('pagos_openbcb_usuario')->middleware('permiso:pagos.ver,pagos.validar');
-Route::view('/pagos/openbcb/administracion', 'pagos.openbcb.administracion')->name('pagos_openbcb_administracion')->middleware('permiso:pagos.ver,pagos.validar');
-Route::view('/pagos/openbcb/integracion', 'pagos.openbcb.integracion')->name('pagos_openbcb_integracion')->middleware('permiso:pagos.ver,pagos.validar');
+Route::get('/pagos', [PagoController::class, 'index'])->name('pagos_index');
+Route::get('/pagos/qr', [PagoController::class, 'qrIndex'])->name('pagos_qr_index');
+Route::get('/pagos/qr/{pago}', [PagoController::class, 'showQr'])->name('pagos_qr_show');
 Route::get('/pagos/create', [PagoController::class, 'create'])->name('pagos_create');
-Route::post('/pagos', [PagoController::class, 'store'])->name('pagos_store')->middleware('permiso:pagos.validar');
+Route::post('/pagos', [PagoController::class, 'store'])->name('pagos_store');
 Route::get('/pagos/{pago}/comprobante', [PagoController::class, 'comprobante'])->name('pagos_comprobante');
-Route::get('/pagos/{pago}/edit', [PagoController::class, 'edit'])->name('pagos_edit')->middleware('permiso:pagos.validar');
-Route::put('/pagos/{pago}', [PagoController::class, 'update'])->name('pagos_update')->middleware('permiso:pagos.validar');
+Route::get('/pagos/{pago}/edit', [PagoController::class, 'edit'])->name('pagos_edit');
+Route::put('/pagos/{pago}', [PagoController::class, 'update'])->name('pagos_update');
 Route::delete('/pagos/{pago}', [PagoController::class, 'destroy'])->name('pagos_destroy');
-Route::get('/pagos/{pago}', [PagoController::class, 'show'])->name('pagos_show')->middleware('permiso:pagos.ver,pagos.validar');
+Route::get('/pagos/{pago}', [PagoController::class, 'show'])->name('pagos_show');
+
+
+/* =========================
+   OPENBCB - INTEROPERABILIDAD
+========================= */
+// Abre la pantalla visual de entidad y cuentas de OpenBCB.
+Route::view('/interoperabilidad/openbcb/entidad-cuentas', 'interoperabilidad.openbcb.entidad_cuentas')->name('interoperabilidad_openbcb_entidad_cuentas')->middleware('permiso:pagos.ver,pagos.validar');
+
+// Consulta a OpenBCB los datos de la entidad y sus cuentas.
+Route::get('/interoperabilidad/openbcb/entidad-cuentas/consultar',[OpenBcbEntidadController::class, 'consultar'])->name('interoperabilidad_openbcb_entidad_cuentas_consultar')->middleware('permiso:pagos.ver,pagos.validar');
+
+// Crea una cuenta nueva en OpenBCB para la entidad configurada.
+Route::post('/interoperabilidad/openbcb/cuentas', [OpenBcbCuentaController::class, 'crear'])->name('interoperabilidad_openbcb_cuenta_crear')->middleware('permiso:pagos.ver,pagos.validar');
+
+// Actualiza una sola cuenta de OpenBCB y registra el motivo del cambio.
+Route::put('/interoperabilidad/openbcb/cuentas/{cta}', [OpenBcbCuentaController::class, 'actualizar'])->name('interoperabilidad_openbcb_cuenta_actualizar')->middleware('permiso:pagos.ver,pagos.validar');
+
+// Ruta protegida para actualizar la entidad.
+Route::put('/interoperabilidad/openbcb/entidad-cuentas/actualizar',[OpenBcbEntidadController::class, 'actualizar'])->name('interoperabilidad_openbcb_entidad_cuentas_actualizar')->middleware('permiso:pagos.ver,pagos.validar');
+
 // Genera un QR de OpenBCB para un pago registrado.
-Route::post('/pagos/{pago}/openbcb/generar-qr',[OpenBcbPagoController::class, 'generarQr'])->name('pagos_openbcb_generar_qr');
+Route::post('/pagos/{pago}/openbcb/generar-qr', [OpenBcbPagoController::class, 'generarQr'])->name('pagos_openbcb_generar_qr');
+
 // Consulta OpenBCB y guarda o actualiza las operaciones encontradas para el QR.
-Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar',[OpenBcbPagoController::class, 'consultarQr'])->name('pagos_openbcb_consultar_qr');
+Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar', [OpenBcbPagoController::class, 'consultarQr'])->name('pagos_openbcb_consultar_qr');
+
+// Consulta el estado del QR para mostrarlo sin modificar el pago ni sus ordenes.
+Route::get('/pagos/openbcb/{pagoOpenBcb}/consultar-estado', [OpenBcbPagoController::class, 'consultarQrSoloLectura'])->name('pagos_openbcb_consultar_qr_solo_lectura');
+
 // Abre el detalle del pago para un trámite que requiere evidencia PAGO.
-Route::get('/pagos/openbcb/tramites/{certificado}',[OpenBcbPagoController::class, 'mostrarPago'])->name('pagos_openbcb_mostrar_pago');
+Route::get('/pagos/openbcb/tramites/{certificado}', [OpenBcbPagoController::class, 'mostrarPago'])->name('pagos_openbcb_mostrar_pago');
+
 // Entrega la imagen del QR después de verificar que pertenece al usuario.
-Route::get('/pagos/openbcb/{pagoOpenBcb}/imagen-qr',[OpenBcbPagoController::class, 'mostrarImagenQr'])->name('pagos_openbcb_mostrar_imagen_qr');
+Route::get('/pagos/openbcb/{pagoOpenBcb}/imagen-qr', [OpenBcbPagoController::class, 'mostrarImagenQr'])->name('pagos_openbcb_mostrar_imagen_qr');
 
 
 

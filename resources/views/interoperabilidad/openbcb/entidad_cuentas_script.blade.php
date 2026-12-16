@@ -1,0 +1,1003 @@
+@push('js')
+    <script>
+        // Espera a que la vista esté cargada para conectar el botón, la tabla y los filtros.
+        document.addEventListener('DOMContentLoaded', () => {
+            const boton = document.getElementById('consultarEntidad');
+            const botonAbrirActualizacion = document.getElementById('abrirActualizarEntidad');
+            const botonAbrirCrearCuenta = document.getElementById('abrirCrearCuenta');
+            const botonGuardarActualizacion = document.getElementById('guardarActualizacionEntidad');
+            const estadoActualizacion = document.getElementById('estadoActualizacionEntidad');
+            const modalEdicionActualizacion = document.getElementById('modalEdicionActualizacion');
+            const modalEditarCuenta = document.getElementById('modalEditarCuenta');
+            const modalCrearCuenta = document.getElementById('modalCrearCuenta');
+            const formularioEditarCuenta = document.getElementById('formEditarCuenta');
+            const formularioCrearCuenta = document.getElementById('formCrearCuenta');
+            const botonGuardarCuenta = document.getElementById('guardarEdicionCuenta');
+            const botonGuardarCreacionCuenta = document.getElementById('guardarCreacionCuenta');
+            const botonCerrarCreacionCuenta = document.getElementById('cerrarModalCrearCuenta');
+            const botonCancelarCreacionCuenta = document.getElementById('cancelarCreacionCuenta');
+            const estadoEdicionCuenta = document.getElementById('estadoEdicionCuenta');
+            const estadoCreacionCuenta = document.getElementById('estadoCreacionCuenta');
+            const modalConfirmacionActualizacion = document.getElementById('modalConfirmacionActualizacion');
+            const tituloConfirmacionActualizacion = document.getElementById('tituloConfirmacionActualizacion');
+            const campoMotivoActualizacion = document.getElementById('motivoActualizacionEntidad');
+            const tabla = document.getElementById('tablaCuentas');
+            const busqueda = document.getElementById('buscarCuenta');
+            const filasPorPagina = document.getElementById('filasPorPagina');
+            const etiquetasColumnas = {
+                eif: 'EIF',
+                eifCuenta: 'Referencia EIF',
+                cta: 'CTA de OpenBCB',
+                ciNitTitular: 'CI / NIT',
+                nombreTitular: 'Titular',
+                estado: 'Estado',
+                acciones: 'Acción',
+            };
+
+            // Guarda las cuentas recibidas y el estado actual de la tabla.
+            let cuentas = [];
+            let pagina = 1;
+            let estadoConsultaCuentas = 'pendiente';
+            let cuentaEnEdicion = null;
+            let creacionCuentaEnCurso = false;
+            let botonFilaEdicion = null;
+            let orden = {
+                campo: 'eif',
+                direccion: 'asc'
+            };
+
+            // Compara cuentas con el mismo criterio para las dos tablas.
+            const compararCuentas = (a, b, campo, direccion) => {
+                const comparacion = String(a[campo] ?? '').localeCompare(
+                    String(b[campo] ?? ''),
+                    undefined,
+                    { numeric: true, sensitivity: 'base' }
+                );
+
+                return direccion === 'asc' ? comparacion : -comparacion;
+            };
+
+            const formatearEstadoCuenta = estado => {
+                const valor = String(estado ?? '').trim();
+                return valor
+                    ? valor.charAt(0).toLocaleUpperCase() + valor.slice(1).toLocaleLowerCase()
+                    : 'Sin dato';
+            };
+
+            // Coloca texto en un elemento sin interpretar el valor como HTML.
+            const ponerTexto = (id, valor, alternativo = 'Sin dato') => {
+                const elemento = document.getElementById(id);
+                const texto = valor === null || valor === undefined ? '' : String(valor).trim();
+
+                elemento.textContent = texto || alternativo;
+            };
+
+            // Abre el modal con los datos de la cuenta seleccionada.
+            const abrirModalEditarCuenta = (cuenta, botonAbrir) => {
+                cuentaEnEdicion = { ...cuenta };
+                botonFilaEdicion = botonAbrir;
+
+                document.getElementById('editarCuentaCta').value = cuenta.cta ?? '';
+                document.getElementById('editarCuentaEif').value = cuenta.eif ?? '';
+                document.getElementById('editarCuentaReferencia').value = cuenta.eifCuenta ?? '';
+                document.getElementById('editarCuentaCiNit').value = cuenta.ciNitTitular ?? '';
+                document.getElementById('editarCuentaTitular').value = cuenta.nombreTitular ?? '';
+                document.getElementById('motivoEdicionCuenta').value = '';
+                estadoEdicionCuenta.textContent = '';
+                botonGuardarCuenta.disabled = false;
+                botonGuardarCuenta.textContent = 'Guardar cambios';
+
+                const estadoActual = String(cuenta.estado ?? '').trim().toUpperCase();
+                const selectorEstado = document.getElementById('editarCuentaEstado');
+                const notaSuspendida = document.getElementById('notaCuentaSuspendida');
+                const estadoSePuedeEditar = ['ACTIVO', 'INACTIVO'].includes(estadoActual);
+
+                selectorEstado.disabled = !estadoSePuedeEditar;
+                selectorEstado.hidden = !estadoSePuedeEditar;
+                selectorEstado.value = estadoSePuedeEditar ? estadoActual : '';
+                notaSuspendida.hidden = estadoSePuedeEditar;
+
+                if (!estadoSePuedeEditar) {
+                    notaSuspendida.textContent = estadoActual === 'SUSPENDIDO'
+                        ? 'Estado actual: Suspendido. OpenBCB libera la cuenta al dia siguiente o mediante su administrador.'
+                        : `Estado actual: ${formatearEstadoCuenta(cuenta.estado)}. No se enviara un cambio de estado.`;
+                }
+
+                modalEditarCuenta.hidden = false;
+                modalEditarCuenta.setAttribute('aria-hidden', 'false');
+                document.body.classList.add('overflow-hidden');
+                document.getElementById('editarCuentaEif').focus();
+            };
+
+            // Cierra el modal y devuelve el foco a la fila seleccionada.
+            const cerrarModalEditarCuenta = () => {
+                modalEditarCuenta.hidden = true;
+                modalEditarCuenta.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('overflow-hidden');
+                cuentaEnEdicion = null;
+
+                if (botonFilaEdicion?.isConnected) {
+                    botonFilaEdicion.focus();
+                }
+
+                botonFilaEdicion = null;
+            };
+
+            // Abre el formulario para registrar una cuenta nueva en OpenBCB.
+            const abrirModalCrearCuenta = () => {
+                formularioCrearCuenta.reset();
+                estadoCreacionCuenta.textContent = '';
+                botonGuardarCreacionCuenta.disabled = false;
+                botonGuardarCreacionCuenta.textContent = 'Crear cuenta';
+                modalCrearCuenta.hidden = false;
+                modalCrearCuenta.setAttribute('aria-hidden', 'false');
+                document.body.classList.add('overflow-hidden');
+                document.getElementById('crearCuentaEif').focus();
+            };
+
+            // Cierra el formulario de creación y devuelve el foco al botón.
+            const cerrarModalCrearCuenta = () => {
+                modalCrearCuenta.hidden = true;
+                modalCrearCuenta.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('overflow-hidden');
+                if (!botonAbrirCrearCuenta.hidden) {
+                    botonAbrirCrearCuenta.focus();
+                }
+            };
+
+            botonAbrirCrearCuenta.addEventListener('click', abrirModalCrearCuenta);
+            botonCerrarCreacionCuenta.addEventListener('click', () => {
+                if (!creacionCuentaEnCurso) {
+                    cerrarModalCrearCuenta();
+                }
+            });
+            botonCancelarCreacionCuenta.addEventListener('click', () => {
+                if (!creacionCuentaEnCurso) {
+                    cerrarModalCrearCuenta();
+                }
+            });
+            modalCrearCuenta.addEventListener('click', evento => {
+                if (evento.target === modalCrearCuenta && !creacionCuentaEnCurso) {
+                    cerrarModalCrearCuenta();
+                }
+            });
+
+            // Envia los datos de la cuenta nueva y agrega a la tabla la CTA devuelta por OpenBCB.
+            formularioCrearCuenta.addEventListener('submit', async evento => {
+                evento.preventDefault();
+
+                if (!formularioCrearCuenta.reportValidity()) {
+                    return;
+                }
+
+                const tokenCsrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                if (!tokenCsrf) {
+                    estadoCreacionCuenta.textContent = 'No se encontro el token de seguridad. Recarga la pagina antes de continuar.';
+                    return;
+                }
+
+                const datosCuenta = {
+                    eif: document.getElementById('crearCuentaEif').value.trim(),
+                    eifCuenta: document.getElementById('crearCuentaReferencia').value.trim(),
+                    ciNitTitular: document.getElementById('crearCuentaCiNit').value.trim(),
+                    nombreTitular: document.getElementById('crearCuentaTitular').value.trim(),
+                };
+
+                botonGuardarCreacionCuenta.disabled = true;
+                botonAbrirCrearCuenta.disabled = true;
+                creacionCuentaEnCurso = true;
+                botonGuardarCreacionCuenta.textContent = 'Enviando...';
+                estadoCreacionCuenta.textContent = 'Creando la cuenta en OpenBCB.';
+
+                try {
+                    const respuestaHttp = await fetch(botonGuardarCreacionCuenta.dataset.url, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': tokenCsrf,
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(datosCuenta),
+                    });
+
+                    const tipoContenido = respuestaHttp.headers.get('content-type') || '';
+
+                    if (!tipoContenido.includes('application/json')) {
+                        throw new Error(`El servidor devolvio una respuesta inesperada (HTTP ${respuestaHttp.status}). Consulta la entidad antes de volver a crear la cuenta.`);
+                    }
+
+                    const respuesta = await respuestaHttp.json();
+
+                    if (!respuestaHttp.ok || !respuesta.finalizado) {
+                        creacionCuentaEnCurso = false;
+                        const erroresLaravel = Object.values(respuesta.errors || {}).flat();
+                        const erroresOpenBcb = Array.isArray(respuesta.errores) ? respuesta.errores : [];
+                        const detalle = [respuesta.mensaje, ...erroresLaravel, ...erroresOpenBcb]
+                            .filter(Boolean)
+                            .join(' ');
+
+                        estadoCreacionCuenta.textContent = detalle || `No se pudo crear la cuenta (HTTP ${respuestaHttp.status}).`;
+
+                        if (respuestaHttp.status < 500) {
+                            botonGuardarCreacionCuenta.disabled = false;
+                            botonAbrirCrearCuenta.disabled = false;
+                            botonGuardarCreacionCuenta.textContent = 'Crear cuenta';
+                        } else {
+                            botonGuardarCreacionCuenta.textContent = 'Consultar entidad antes de reintentar';
+                        }
+
+                        return;
+                    }
+
+                    const cuentaDevuelta = respuesta.datos || {};
+                    cuentas.push({
+                        ...cuentaDevuelta,
+                        eif: cuentaDevuelta.eif ?? datosCuenta.eif,
+                        eifCuenta: cuentaDevuelta.eifCuenta ?? datosCuenta.eifCuenta,
+                        ciNitTitular: cuentaDevuelta.ciNitTitular ?? datosCuenta.ciNitTitular,
+                        nombreTitular: cuentaDevuelta.nombreTitular ?? datosCuenta.nombreTitular,
+                        estado: cuentaDevuelta.estado ?? 'ACTIVO',
+                    });
+
+                    pagina = 1;
+                    renderizar();
+                    creacionCuentaEnCurso = false;
+                    botonGuardarCreacionCuenta.disabled = false;
+                    botonAbrirCrearCuenta.disabled = false;
+                    cerrarModalCrearCuenta();
+
+                    if (window.Swal?.fire) {
+                        await window.Swal.fire({
+                            icon: 'success',
+                            title: 'Cuenta creada',
+                            text: `${respuesta.mensaje || 'La cuenta se creó correctamente.'} CTA asignada: ${cuentaDevuelta.cta}.`,
+                            confirmButtonText: 'Aceptar',
+                        });
+                    }
+                } catch (error) {
+                    creacionCuentaEnCurso = false;
+                    estadoCreacionCuenta.textContent = error.message || 'No se pudo confirmar la creación. Consulta la entidad antes de volver a intentarlo.';
+                    botonGuardarCreacionCuenta.textContent = 'Consultar entidad antes de reintentar';
+                }
+            });
+
+            // Envia solo los campos modificados y el motivo de la edicion.
+            formularioEditarCuenta.addEventListener('submit', async evento => {
+                evento.preventDefault();
+
+                if (!cuentaEnEdicion || !formularioEditarCuenta.reportValidity()) {
+                    return;
+                }
+
+                const tokenCsrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                if (!tokenCsrf) {
+                    estadoEdicionCuenta.textContent = 'No se encontro el token de seguridad. Recarga la pagina antes de continuar.';
+                    return;
+                }
+
+                const valoresFormulario = {
+                    eif: document.getElementById('editarCuentaEif').value.trim(),
+                    eifCuenta: document.getElementById('editarCuentaReferencia').value.trim(),
+                    ciNitTitular: document.getElementById('editarCuentaCiNit').value.trim(),
+                    nombreTitular: document.getElementById('editarCuentaTitular').value.trim(),
+                };
+                const datosCambiar = {};
+
+                Object.entries(valoresFormulario).forEach(([campo, valor]) => {
+                    if (valor !== String(cuentaEnEdicion[campo] ?? '').trim()) {
+                        datosCambiar[campo] = valor;
+                    }
+                });
+
+                const selectorEstado = document.getElementById('editarCuentaEstado');
+                const estadoOriginal = String(cuentaEnEdicion.estado ?? '').trim().toUpperCase();
+
+                if (!selectorEstado.disabled && selectorEstado.value !== estadoOriginal) {
+                    datosCambiar.estado = selectorEstado.value;
+                }
+
+                const motivo = document.getElementById('motivoEdicionCuenta').value.trim();
+
+                if (Object.keys(datosCambiar).length === 0) {
+                    estadoEdicionCuenta.textContent = 'No hay cambios en los datos de esta cuenta.';
+                    return;
+                }
+
+                botonGuardarCuenta.disabled = true;
+                botonGuardarCuenta.textContent = 'Enviando...';
+                estadoEdicionCuenta.textContent = 'Actualizando la cuenta en OpenBCB.';
+
+                try {
+                    const url = botonGuardarCuenta.dataset.url.replace(
+                        '__CTA__',
+                        encodeURIComponent(String(cuentaEnEdicion.cta))
+                    );
+                    const respuestaHttp = await fetch(url, {
+                        method: 'PUT',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': tokenCsrf,
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({
+                            ...datosCambiar,
+                            motivo_edicion: motivo,
+                        }),
+                    });
+
+                    const tipoContenido = respuestaHttp.headers.get('content-type') || '';
+
+                    if (!tipoContenido.includes('application/json')) {
+                        throw new Error(`El servidor devolvio una respuesta inesperada (HTTP ${respuestaHttp.status}). Consulta la entidad antes de volver a enviar.`);
+                    }
+
+                    const respuesta = await respuestaHttp.json();
+
+                    if (!respuestaHttp.ok || !respuesta.finalizado) {
+                        const erroresValidacion = Object.values(respuesta.errors || {}).flat();
+                        const erroresOpenBcb = Array.isArray(respuesta.errores)
+                            ? respuesta.errores
+                            : [];
+                        const detalle = [respuesta.mensaje, ...erroresValidacion, ...erroresOpenBcb]
+                            .filter(Boolean)
+                            .join(' ');
+
+                        estadoEdicionCuenta.textContent = detalle || `No se pudo actualizar la cuenta (HTTP ${respuestaHttp.status}).`;
+
+                        if (respuestaHttp.status < 500) {
+                            botonGuardarCuenta.disabled = false;
+                            botonGuardarCuenta.textContent = 'Guardar cambios';
+                        } else {
+                            botonGuardarCuenta.textContent = 'Consultar entidad antes de reenviar';
+                        }
+
+                        return;
+                    }
+
+                    const cuentaDevuelta = respuesta.datos && typeof respuesta.datos === 'object'
+                        ? respuesta.datos
+                        : {};
+                    const indiceCuenta = cuentas.findIndex(
+                        cuenta => String(cuenta.cta) === String(cuentaEnEdicion.cta)
+                    );
+
+                    if (indiceCuenta !== -1) {
+                        cuentas[indiceCuenta] = {
+                            ...cuentas[indiceCuenta],
+                            ...datosCambiar,
+                            ...cuentaDevuelta,
+                            cta: cuentaEnEdicion.cta,
+                        };
+                    }
+
+                    renderizar();
+                    cerrarModalEditarCuenta();
+
+                    if (window.Swal?.fire) {
+                        await window.Swal.fire({
+                            icon: 'success',
+                            title: 'Cuenta actualizada',
+                            text: respuesta.mensaje || 'OpenBCB acepto los cambios.',
+                            confirmButtonText: 'Aceptar',
+                        });
+                    }
+                } catch (error) {
+                    estadoEdicionCuenta.textContent = error.message || 'No se pudo confirmar el resultado. Consulta la entidad antes de reenviar.';
+                    botonGuardarCuenta.textContent = 'Consultar entidad antes de reenviar';
+                }
+            });
+
+            document.getElementById('cerrarModalEditarCuenta').addEventListener('click', cerrarModalEditarCuenta);
+            document.getElementById('cancelarEdicionCuenta').addEventListener('click', cerrarModalEditarCuenta);
+
+            modalEditarCuenta.addEventListener('click', evento => {
+                if (evento.target === modalEditarCuenta && !botonGuardarCuenta.disabled) {
+                    cerrarModalEditarCuenta();
+                }
+            });
+
+            // Rellena la vista de actualización con los datos consultados, sin enviarlos a OpenBCB.
+            const prepararVistaActualizacion = (datos) => {
+                const direccion = datos.direccion || {};
+                const contacto = datos.datosContacto || {};
+                const tecnicos = datos.datosTecnicos || {};
+
+                document.getElementById('actualizarIdEntidad').value = datos.idEntidad ?? '';
+                document.getElementById('actualizarCalle').value = direccion.calle ?? '';
+                document.getElementById('actualizarNumero').value = direccion.numero ?? '';
+                document.getElementById('actualizarNombreContacto').value = contacto.nombre ?? '';
+                document.getElementById('actualizarCelular').value = contacto.celular ?? '';
+                document.getElementById('actualizarCorreo').value = contacto.correo ?? '';
+                document.getElementById('actualizarUrlNotificacion').value = tecnicos.urlNotificacion ?? '';
+                document.getElementById('actualizarToken').value = tecnicos.token ?? '';
+
+                botonAbrirActualizacion.hidden = false;
+                botonAbrirCrearCuenta.hidden = false;
+                botonAbrirCrearCuenta.disabled = false;
+            };
+
+            // Abre el formulario de actualizacion en un modal centrado.
+            const abrirEditorActualizacion = () => {
+                campoMotivoActualizacion.value = '';
+                modalEdicionActualizacion.hidden = false;
+                modalEdicionActualizacion.setAttribute('aria-hidden', 'false');
+                document.body.classList.add('overflow-hidden');
+                document.getElementById('actualizarCalle').focus();
+            };
+
+            // Cierra el formulario y devuelve el foco al boton que lo abrio.
+            const cerrarEditorActualizacion = () => {
+                modalEdicionActualizacion.hidden = true;
+                modalEdicionActualizacion.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('overflow-hidden');
+                if (!botonAbrirActualizacion.hidden) {
+                    botonAbrirActualizacion.focus();
+                }
+            };
+
+            botonAbrirActualizacion.addEventListener('click', abrirEditorActualizacion);
+
+            document.getElementById('cerrarActualizarEntidad').addEventListener('click', () => {
+                cerrarEditorActualizacion();
+            });
+
+            // Valida el motivo y muestra una ultima confirmacion antes del envio.
+            const abrirConfirmacionActualizacion = () => {
+                if (!campoMotivoActualizacion.reportValidity()) {
+                    return;
+                }
+
+                document.getElementById('resumenMotivoActualizacion').textContent = campoMotivoActualizacion.value.trim();
+                tituloConfirmacionActualizacion.textContent = 'Confirmar actualización de entidad';
+                modalConfirmacionActualizacion.classList.remove('hidden');
+                modalConfirmacionActualizacion.classList.add('flex');
+                modalConfirmacionActualizacion.setAttribute('aria-hidden', 'false');
+                document.getElementById('confirmarEnvioActualizacion').focus();
+            };
+
+            // Cierra la confirmacion y devuelve el foco al boton de guardar.
+            const cerrarConfirmacionActualizacion = () => {
+                modalConfirmacionActualizacion.classList.add('hidden');
+                modalConfirmacionActualizacion.classList.remove('flex');
+                modalConfirmacionActualizacion.setAttribute('aria-hidden', 'true');
+                botonGuardarActualizacion.focus();
+            };
+
+            // Abre la confirmacion despues de validar el motivo escrito en el formulario.
+            botonGuardarActualizacion.addEventListener('click', abrirConfirmacionActualizacion);
+            document.getElementById('cerrarConfirmacionActualizacion').addEventListener('click', cerrarConfirmacionActualizacion);
+            document.getElementById('cancelarConfirmacionActualizacion').addEventListener('click', cerrarConfirmacionActualizacion);
+
+            // Cierra la confirmacion si se presiona fuera de su cuadro.
+            modalConfirmacionActualizacion.addEventListener('click', evento => {
+                if (evento.target === modalConfirmacionActualizacion) {
+                    cerrarConfirmacionActualizacion();
+                }
+            });
+
+            // Cierra el formulario si se presiona fuera y no hay otro modal abierto.
+            modalEdicionActualizacion.addEventListener('click', evento => {
+                if (evento.target === modalEdicionActualizacion && modalConfirmacionActualizacion.classList.contains('hidden')) {
+                    cerrarEditorActualizacion();
+                }
+            });
+
+            // Cierra primero la confirmacion y luego el formulario al presionar Escape.
+            document.addEventListener('keydown', evento => {
+                if (evento.key !== 'Escape') {
+                    return;
+                }
+
+                if (!modalCrearCuenta.hidden && !creacionCuentaEnCurso) {
+                    cerrarModalCrearCuenta();
+                } else if (!modalEditarCuenta.hidden && !botonGuardarCuenta.disabled) {
+                    cerrarModalEditarCuenta();
+                } else if (botonGuardarActualizacion.disabled) {
+                    return;
+                } else if (!modalConfirmacionActualizacion.classList.contains('hidden')) {
+                    cerrarConfirmacionActualizacion();
+                } else if (!modalEdicionActualizacion.hidden) {
+                    cerrarEditorActualizacion();
+                }
+            });
+
+            // Regresa al formulario para corregir los datos o el motivo.
+            document.getElementById('volverEdicionEntidad').addEventListener('click', () => {
+                cerrarConfirmacionActualizacion();
+                campoMotivoActualizacion.focus();
+            });
+
+            // Envia una sola vez la actualizacion confirmada y evita repetir un resultado incierto.
+            document.getElementById('confirmarEnvioActualizacion').addEventListener('click', async evento => {
+                const botonConfirmar = evento.currentTarget;
+                const tokenCsrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                if (!tokenCsrf) {
+                    estadoActualizacion.textContent = 'No se encontro el token de seguridad de la pagina. Recarga la vista e intenta nuevamente.';
+                    cerrarConfirmacionActualizacion();
+                    return;
+                }
+
+                const valor = id => document.getElementById(id).value.trim();
+                // Conserva las cuentas consultadas porque el PUT de entidad las incluye en su contrato.
+                const cuentasSolicitud = cuentas.map(cuenta => ({
+                    eif: String(cuenta.eif ?? '').trim(),
+                    eifCuenta: String(cuenta.eifCuenta ?? '').trim(),
+                    ciNitTitular: String(cuenta.ciNitTitular ?? '').trim(),
+                    nombreTitular: String(cuenta.nombreTitular ?? '').trim(),
+                }));
+
+                const datosSolicitud = {
+                    motivo_actualizacion: campoMotivoActualizacion.value.trim(),
+                    direccion: {
+                        calle: valor('actualizarCalle'),
+                        numero: valor('actualizarNumero') || null,
+                    },
+                    datosContacto: {
+                        nombre: valor('actualizarNombreContacto'),
+                        celular: valor('actualizarCelular') || null,
+                        correo: valor('actualizarCorreo'),
+                    },
+                    datosTecnicos: {
+                        urlNotificacion: valor('actualizarUrlNotificacion'),
+                        token: valor('actualizarToken') || null,
+                    },
+                    cuentas: cuentasSolicitud,
+                };
+
+                botonGuardarActualizacion.disabled = true;
+                botonConfirmar.disabled = true;
+                botonConfirmar.textContent = 'Enviando...';
+                estadoActualizacion.textContent = 'Enviando la actualización a OpenBCB.';
+
+                try {
+                    const respuestaHttp = await fetch(botonGuardarActualizacion.dataset.url, {
+                        method: 'PUT',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': tokenCsrf,
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(datosSolicitud),
+                    });
+
+                    const tipoContenido = respuestaHttp.headers.get('content-type') || '';
+
+                    if (!tipoContenido.includes('application/json')) {
+                        throw new Error(`El servidor devolvió una respuesta inesperada (HTTP ${respuestaHttp.status}). Verifica OpenBCB antes de reenviar.`);
+                    }
+
+                    const respuesta = await respuestaHttp.json();
+
+                    if (!respuestaHttp.ok || !respuesta.finalizado) {
+                        const erroresOpenBcb = Array.isArray(respuesta.errores)
+                            ? respuesta.errores.join(' ')
+                            : '';
+                        const erroresLaravel = Object.values(respuesta.errors || {}).flat().join(' ');
+                        const detalle = [respuesta.mensaje, erroresOpenBcb, erroresLaravel]
+                            .filter(Boolean)
+                            .join(' ');
+
+                        estadoActualizacion.textContent = detalle || `No se aceptó la actualización (HTTP ${respuestaHttp.status}).`;
+
+                        // Una respuesta 4xx permite corregir los datos y volver a enviar.
+                        if (respuestaHttp.status < 500) {
+                            botonGuardarActualizacion.disabled = false;
+                            botonGuardarActualizacion.textContent = 'Guardar cambios';
+                        } else {
+                            botonGuardarActualizacion.textContent = 'Verificar antes de reenviar';
+                        }
+
+                        cerrarConfirmacionActualizacion();
+                        return;
+                    }
+
+                    botonGuardarActualizacion.textContent = 'Actualización registrada';
+                    estadoActualizacion.textContent = `${respuesta.mensaje || 'Actualización aceptada.'} OpenBCB generó credenciales nuevas; actualiza el archivo .env antes de realizar otras operaciones.`;
+                    cerrarConfirmacionActualizacion();
+                    cerrarEditorActualizacion();
+                } catch (error) {
+                    // Una falla de conexion no confirma si OpenBCB recibio el PUT; se bloquea el reenvio.
+                    botonGuardarActualizacion.textContent = 'Verificar antes de reenviar';
+                    estadoActualizacion.textContent = error.message || 'No se pudo confirmar el resultado. Verifica OpenBCB antes de reenviar.';
+                    cerrarConfirmacionActualizacion();
+                } finally {
+                    botonConfirmar.disabled = false;
+                    botonConfirmar.textContent = 'Confirmar y enviar';
+                }
+            });
+
+            // Cambia el texto y el color de la etiqueta según el resultado de la consulta.
+            const ponerEstadoConsulta = (estado, texto) => {
+                const elemento = document.getElementById('estadoConsultaEntidad');
+
+                elemento.textContent = texto;
+                elemento.classList.remove(
+                    'openbcb-status-neutral',
+                    'openbcb-status-loading',
+                    'openbcb-status-success',
+                    'openbcb-status-error'
+                );
+                elemento.classList.add(`openbcb-status-${estado}`);
+            };
+
+            // Oculta el dato sensible y deja disponible el icono para verlo.
+            const prepararDatoOculto = (id, valor) => {
+                const elemento = document.getElementById(id);
+                const dato = valor === null || valor === undefined ? '' : String(valor).trim();
+
+                elemento.dataset.valor = dato;
+                elemento.dataset.visible = 'false';
+                elemento.textContent = dato ? '••••••••' : 'Sin dato';
+
+                const botonMostrar = document.querySelector(`[data-revelar="${id}"]`);
+                botonMostrar.hidden = !dato;
+                actualizarIconoDato(botonMostrar, false);
+            };
+
+            // Cambia el icono y el texto accesible del control que revela el dato.
+            const actualizarIconoDato = (boton, visible) => {
+                const icono = boton.querySelector('i');
+                const etiqueta = boton.dataset.etiqueta || 'dato';
+
+                icono.className = visible ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+                boton.setAttribute('aria-label', `${visible ? 'Ocultar' : 'Ver'} ${etiqueta}`);
+                boton.title = `${visible ? 'Ocultar' : 'Ver'} ${etiqueta}`;
+            };
+
+            // Atiende los controles con icono de ojo para ver u ocultar datos sensibles.
+            document.addEventListener('click', (evento) => {
+                const botonMostrar = evento.target.closest('[data-revelar]');
+
+                if (!botonMostrar) {
+                    return;
+                }
+
+                const dato = document.getElementById(botonMostrar.dataset.revelar);
+                const mostrar = dato.dataset.visible !== 'true';
+
+                dato.textContent = mostrar ? dato.dataset.valor : '••••••••';
+                dato.dataset.visible = String(mostrar);
+                actualizarIconoDato(botonMostrar, mostrar);
+            });
+
+            // Agrega una celda normal o una celda con el dato oculto.
+            const agregarCelda = (fila, campo, valor, sensible = false) => {
+                const celda = document.createElement('td');
+                celda.dataset.col = campo;
+                celda.dataset.label = etiquetasColumnas[campo] || '';
+
+                // Los datos no sensibles se muestran directamente como texto.
+                if (!sensible) {
+                    const texto = valor === null || valor === undefined || String(valor).trim() === ''
+                        ? 'Sin dato'
+                        : String(valor);
+                    celda.textContent = texto;
+                    fila.appendChild(celda);
+                    return;
+                }
+
+                // Los datos sensibles se muestran ocultos hasta presionar el icono del ojo.
+                const dato = document.createElement('span');
+                dato.id = `cuenta-${fila.dataset.indice}-${campo}`;
+                dato.dataset.valor = valor === null || valor === undefined ? '' : String(valor).trim();
+                dato.dataset.visible = 'false';
+                dato.textContent = dato.dataset.valor ? '••••••••' : 'Sin dato';
+
+                const botonMostrar = document.createElement('button');
+                botonMostrar.type = 'button';
+                botonMostrar.className = 'openbcb-eye';
+                botonMostrar.dataset.revelar = dato.id;
+                botonMostrar.dataset.etiqueta = campo === 'eifCuenta'
+                    ? 'referencia EIF'
+                    : 'cuenta de OpenBCB';
+                botonMostrar.hidden = !dato.dataset.valor;
+
+                const icono = document.createElement('i');
+                icono.className = 'fa-solid fa-eye';
+                icono.setAttribute('aria-hidden', 'true');
+                botonMostrar.appendChild(icono);
+                actualizarIconoDato(botonMostrar, false);
+
+                celda.append(dato, botonMostrar);
+                fila.appendChild(celda);
+            };
+
+            // Filtra, ordena y dibuja en la tabla solamente las cuentas de la página actual.
+            const renderizar = () => {
+                const filtro = busqueda.value.trim().toLocaleLowerCase();
+
+                // Aplica la búsqueda y ordena las cuentas por la columna seleccionada.
+                const filtradas = cuentas
+                    .filter(cuenta =>
+                        Object.values(cuenta)
+                            .join(' ')
+                            .toLocaleLowerCase()
+                            .includes(filtro)
+                    )
+                    .sort((a, b) => compararCuentas(a, b, orden.campo, orden.direccion));
+
+                // Define cuántas filas mostrar en cada página.
+                const limite = filasPorPagina.value === 'all'
+                    ? filtradas.length || 1
+                    : Number(filasPorPagina.value);
+
+                // Calcula las páginas y las cuentas visibles.
+                const totalPaginas = Math.max(1, Math.ceil(filtradas.length / limite));
+                pagina = Math.min(pagina, totalPaginas);
+
+                const inicio = (pagina - 1) * limite;
+                const visibles = filtradas.slice(inicio, inicio + limite);
+
+                // Limpia las filas anteriores antes de dibujar el resultado actualizado.
+                tabla.replaceChildren();
+
+                // Recorre las cuentas visibles y agrega sus datos a cada fila.
+                visibles.forEach((cuenta, indice) => {
+                    const fila = document.createElement('tr');
+                    fila.dataset.indice = `${inicio + indice}`;
+
+                    agregarCelda(fila, 'eif', cuenta.eif);
+                    agregarCelda(fila, 'eifCuenta', cuenta.eifCuenta, true);
+                    agregarCelda(fila, 'cta', cuenta.cta, true);
+                    agregarCelda(fila, 'ciNitTitular', cuenta.ciNitTitular);
+                    agregarCelda(fila, 'nombreTitular', cuenta.nombreTitular);
+
+                    // Muestra el estado de la cuenta.
+                    const celdaEstado = document.createElement('td');
+                    celdaEstado.dataset.col = 'estado';
+                    celdaEstado.dataset.label = etiquetasColumnas.estado;
+
+                    const estado = document.createElement('span');
+                    estado.className = 'openbcb-status';
+                    estado.textContent = formatearEstadoCuenta(cuenta.estado);
+
+                    celdaEstado.appendChild(estado);
+                    fila.appendChild(celdaEstado);
+
+                    const celdaAcciones = document.createElement('td');
+                    celdaAcciones.dataset.col = 'acciones';
+                    celdaAcciones.dataset.label = etiquetasColumnas.acciones;
+
+                    const botonEditar = document.createElement('button');
+                    botonEditar.type = 'button';
+                    botonEditar.className = 'openbcb-row-action-button';
+                    botonEditar.textContent = 'Editar';
+                    botonEditar.disabled = !String(cuenta.cta ?? '').trim();
+                    botonEditar.setAttribute(
+                        'aria-label',
+                        `Editar cuenta ${String(cuenta.cta ?? '').trim() || 'sin CTA'}`
+                    );
+                    botonEditar.addEventListener('click', () => abrirModalEditarCuenta(cuenta, botonEditar));
+                    celdaAcciones.appendChild(botonEditar);
+                    fila.appendChild(celdaAcciones);
+
+                    tabla.appendChild(fila);
+                });
+
+                // Muestra un mensaje si no hay cuentas o si ninguna coincide con la búsqueda.
+                if (visibles.length === 0) {
+                    const fila = document.createElement('tr');
+                    const celda = document.createElement('td');
+
+                    celda.colSpan = 7;
+                    if (cuentas.length) {
+                        celda.textContent = 'No hay cuentas que coincidan con la búsqueda.';
+                    } else if (estadoConsultaCuentas === 'correcta') {
+                        celda.textContent = 'OpenBCB no devolvió cuentas.';
+                    } else if (estadoConsultaCuentas === 'consultando') {
+                        celda.textContent = 'Consultando cuentas en OpenBCB.';
+                    } else if (estadoConsultaCuentas === 'error') {
+                        celda.textContent = 'No se cargaron cuentas porque la consulta falló.';
+                    } else {
+                        celda.textContent = 'Presiona “Consultar entidad” para cargar las cuentas.';
+                    }
+
+                    fila.appendChild(celda);
+                    tabla.appendChild(fila);
+                }
+
+                // Actualiza el contador y los controles de paginación.
+                document.getElementById('contadorCuentas').textContent =
+                    `Mostrando ${filtradas.length ? inicio + 1 : 0} a ${Math.min(
+                        inicio + visibles.length,
+                        filtradas.length
+                    )} de ${filtradas.length} cuentas`;
+
+                document.getElementById('paginaActual').textContent =
+                    `${pagina} / ${totalPaginas}`;
+
+                document.getElementById('paginaAnterior').disabled = pagina <= 1;
+                document.getElementById('paginaSiguiente').disabled = pagina >= totalPaginas;
+
+                // Oculta o muestra columnas según las casillas seleccionadas.
+                document.querySelectorAll('[data-col]').forEach(celda => {
+                    const casilla = document.querySelector(
+                        `[data-columna="${celda.dataset.col}"]`
+                    );
+
+                    celda.hidden = casilla ? !casilla.checked : false;
+                });
+            };
+
+            // Consulta al controlador de Laravel cuando se presiona el botón.
+            boton.addEventListener('click', async () => {
+                boton.disabled = true;
+                botonAbrirActualizacion.hidden = true;
+                botonAbrirCrearCuenta.hidden = true;
+                estadoConsultaCuentas = 'consultando';
+                ponerEstadoConsulta('loading', 'Consultando…');
+                renderizar();
+
+                try {
+                    const respuestaHttp = await fetch(boton.dataset.url, {
+                        headers: {
+                            Accept: 'application/json'
+                        },
+                        credentials: 'same-origin',
+                    });
+
+                    // Comprueba que Laravel haya respondido con JSON y no con una página HTML.
+                    const tipoContenido = respuestaHttp.headers.get('content-type') || '';
+
+                    if (!tipoContenido.includes('application/json')) {
+                        throw new Error(
+                            `El servidor devolvió una respuesta que no es JSON (HTTP ${respuestaHttp.status}). Revisa la ruta, tu sesión y los permisos.`
+                        );
+                    }
+
+                    // Convierte la respuesta JSON del controlador en un objeto JavaScript.
+                    const respuesta = await respuestaHttp.json();
+
+                    // Muestra el mensaje del controlador si la consulta no terminó correctamente.
+                    if (!respuestaHttp.ok || !respuesta.finalizado) {
+                        throw new Error(
+                            respuesta.mensaje || 'No se pudo consultar OpenBCB.'
+                        );
+                    }
+
+                    // Separa los grupos de datos que vienen dentro de respuesta.datos.
+                    const datos = respuesta.datos || {};
+                    const direccion = datos.direccion || {};
+                    const contacto = datos.datosContacto || {};
+                    const tecnicos = datos.datosTecnicos || {};
+
+                    // Muestra el resultado general de la consulta.
+                    ponerEstadoConsulta('success', 'Correcta');
+                    ponerTexto('mensajeConsultaEntidad', respuesta.mensaje);
+                    ponerTexto('idEntidad', datos.idEntidad);
+                    prepararVistaActualizacion(datos);
+
+                    // Muestra la dirección y los datos de contacto que devolvió OpenBCB.
+                    ponerTexto(
+                        'direccionEntidad',
+                        [
+                            direccion.calle,
+                            direccion.numero ? `N.º ${direccion.numero}` : ''
+                        ]
+                            .filter(Boolean)
+                            .join(', ')
+                    );
+
+                    ponerTexto('nombreContacto', contacto.nombre);
+                    ponerTexto('celularContacto', contacto.celular);
+                    ponerTexto('correoContacto', contacto.correo);
+
+                    // Oculta la URL y el token hasta que se presione el icono del ojo.
+                    prepararDatoOculto(
+                        'urlNotificacionEntidad',
+                        tecnicos.urlNotificacion
+                    );
+
+                    prepararDatoOculto(
+                        'tokenNotificacionEntidad',
+                        tecnicos.token
+                    );
+
+                    // Guarda la lista recibida y vuelve a dibujar la tabla.
+                    cuentas = Array.isArray(datos.cuentas) ? datos.cuentas : [];
+                    estadoConsultaCuentas = 'correcta';
+                    pagina = 1;
+                    renderizar();
+                } catch (error) {
+                    // Muestra el error devuelto por Laravel o el problema de conexión.
+                    estadoConsultaCuentas = 'error';
+                    cuentas = [];
+                    pagina = 1;
+                    botonAbrirActualizacion.hidden = true;
+                    botonAbrirCrearCuenta.hidden = true;
+                    botonAbrirCrearCuenta.disabled = false;
+                    cerrarModalCrearCuenta();
+                    cerrarEditorActualizacion();
+                    ponerEstadoConsulta('error', 'Error');
+                    ponerTexto(
+                        'mensajeConsultaEntidad',
+                        error.message,
+                        'Falló la consulta a OpenBCB.'
+                    );
+                    const mensajeSinDatos = 'Sin dato';
+                    [
+                        'idEntidad',
+                        'direccionEntidad',
+                        'nombreContacto',
+                        'celularContacto',
+                        'correoContacto',
+                    ].forEach(id => ponerTexto(id, null, mensajeSinDatos));
+
+                    ['urlNotificacionEntidad', 'tokenNotificacionEntidad'].forEach(id => {
+                        const elemento = document.getElementById(id);
+                        elemento.dataset.valor = '';
+                        elemento.dataset.visible = 'false';
+                        elemento.textContent = mensajeSinDatos;
+
+                        const botonMostrar = document.querySelector(`[data-revelar="${id}"]`);
+                        botonMostrar.hidden = true;
+                        actualizarIconoDato(botonMostrar, false);
+                    });
+
+                    renderizar();
+                } finally {
+                    // Permite volver a consultar cuando termine la petición.
+                    boton.disabled = false;
+                }
+            });
+
+            // Reinicia la paginación cuando se escribe una búsqueda nueva.
+            busqueda.addEventListener('input', () => {
+                pagina = 1;
+                renderizar();
+            });
+
+            // Actualiza la tabla cuando cambia la cantidad de filas por página.
+            filasPorPagina.addEventListener('change', () => {
+                pagina = 1;
+                renderizar();
+            });
+
+            // Actualiza la tabla al mostrar u ocultar una columna.
+            document.querySelectorAll('[data-columna]').forEach(casilla => {
+                casilla.addEventListener('change', renderizar);
+            });
+
+            // Ordena la tabla al presionar el encabezado de una columna.
+            document.querySelectorAll('[data-ordenar]').forEach(botonOrden => {
+                botonOrden.addEventListener('click', () => {
+                    const campo = botonOrden.dataset.ordenar;
+
+                    orden = {
+                        campo,
+                        direccion:
+                            orden.campo === campo && orden.direccion === 'asc'
+                                ? 'desc'
+                                : 'asc',
+                    };
+
+                    renderizar();
+                });
+            });
+
+            // Cambia a la página anterior si existe.
+            document.getElementById('paginaAnterior').addEventListener('click', () => {
+                if (pagina > 1) {
+                    pagina--;
+                }
+
+                renderizar();
+            });
+
+            // Cambia a la página siguiente si existe.
+            document.getElementById('paginaSiguiente').addEventListener('click', () => {
+                pagina++;
+                renderizar();
+            });
+
+            // Dibuja la tabla vacía al abrir la pantalla.
+            renderizar();
+        });
+    </script>
+@endpush

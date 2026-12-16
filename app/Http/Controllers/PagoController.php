@@ -6,7 +6,6 @@ use App\Models\Certificado;
 use App\Models\Pago;
 use App\Models\Procedencia;
 use App\Models\RequisitoCertificado;
-use App\Services\AccesoExpedienteService;
 use App\Services\ExpedienteTramiteService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -16,8 +15,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class PagoController extends Controller
 {
     public function __construct(
-        private readonly ExpedienteTramiteService $expedientesTramites,
-        private readonly AccesoExpedienteService $accesoExpedientes
+        private readonly ExpedienteTramiteService $expedientesTramites
     ) {}
 
     /**
@@ -38,7 +36,7 @@ class PagoController extends Controller
         ]);
     }
 
-    // Carga los registros QR y sus órdenes asociadas para mostrar el detalle técnico del QR.
+    // Carga todos los QR y las órdenes asociados al pago seleccionado.
     public function showQr(Pago $pago)
     {
         abort_unless($pago->tipo_pago === 'QR', 404);
@@ -246,15 +244,8 @@ class PagoController extends Controller
     /**
      * Entrega el comprobante sin exponer directamente la carpeta de almacenamiento.
      */
-    public function comprobante(Request $request, Pago $pago): BinaryFileResponse
+    public function comprobante(Pago $pago): BinaryFileResponse
     {
-        $certificado = $pago->certificados()->firstOrFail();
-        abort_unless(
-            $this->accesoExpedientes->puedeConsultarComprobante($request->user(), $certificado),
-            403,
-            'No tiene permiso para consultar este comprobante.'
-        );
-
         $ruta = $this->expedientesTramites->rutaAbsoluta($pago->comprobante);
 
         abort_if(blank($ruta), 404, 'El comprobante no fue encontrado.');

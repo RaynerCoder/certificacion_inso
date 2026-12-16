@@ -551,6 +551,24 @@
         color: #065f46;
     }
 
+    .cert-submenu-toggle {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .cert-submenu-chevron {
+        margin-left: auto;
+        color: #94a3b8;
+        font-size: 10px;
+    }
+
+    .cert-submenu-nested {
+        margin-left: 10px;
+    }
+
     .cert-submenu-icon {
         display: inline-flex;
         width: 20px;

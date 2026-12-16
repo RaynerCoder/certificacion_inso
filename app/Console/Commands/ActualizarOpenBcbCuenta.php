@@ -82,7 +82,7 @@ class ActualizarOpenBcbCuenta extends Command
             $this->line(json_encode($respuesta, $jsonOptions));
 
             $this->newLine();
-            $this->warn('Ahora verifique con: php artisan bcb:test-conexion --entidad');
+            $this->warn('Puede verificar la conexion firmada con: php artisan bcb:verificar-conexion-firmada');
 
             return self::SUCCESS;
 

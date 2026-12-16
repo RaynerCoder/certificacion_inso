@@ -117,21 +117,6 @@ class VerificarPermiso
             ],
 
 
-            // Puede consultar el comprobante quien tenga
-            // algún permiso relacionado con pagos o trámites.
-            'pagos_comprobante' => [
-                'pagos.ver',
-                'pagos.validar',
-                'certificados.ver',
-                'seguimientos_tramite.ver',
-                'seguimientos_tramite.enviados',
-                'seguimientos_tramite.registrados',
-                'seguimientos_tramite.atender',
-                'seguimientos_tramite.gestionar',
-                'seguimientos_tramite.consulta_general',
-            ],
-
-
             // Puede entrar al listado quien gestione o configure certificados.
             'tipos_certificados_index' => [
                 'tipos_certificados.gestionar',
@@ -158,36 +143,6 @@ class VerificarPermiso
                 'tipos_certificados.configurar',
 
 
-            // Permisos que permiten ver y administrar el QR del pago.
-            'pagos_openbcb_mostrar_pago' => [
-                'pagos.ver',
-                'pagos.validar',
-                'seguimientos_tramite.iniciar',
-                'seguimientos_tramite.enviados',
-            ],
-
-            'pagos_openbcb_generar_qr' => [
-                'pagos.ver',
-                'pagos.validar',
-                'seguimientos_tramite.iniciar',
-                'seguimientos_tramite.enviados',
-            ],
-
-            'pagos_openbcb_consultar_qr' => [
-                'pagos.ver',
-                'pagos.validar',
-                'seguimientos_tramite.iniciar',
-                'seguimientos_tramite.enviados',
-            ],
-
-            // Permite mostrar la imagen del QR del trámite.
-            // El controlador comprueba que pertenezca al usuario.
-            'pagos_openbcb_mostrar_imagen_qr' => [
-                'pagos.ver',
-                'pagos.validar',
-                'seguimientos_tramite.iniciar',
-                'seguimientos_tramite.enviados',
-            ],            
         ];
 
 
@@ -247,7 +202,6 @@ class VerificarPermiso
             'areas_' => 'areas.ver',
             'cargos_' => 'cargos.ver',
             'procedencias_' => 'procedencias.ver',
-            'pagos_' => 'pagos.ver',
             'tipos_evidencias_' => 'tipos_evidencias.ver',
             'reportes_' => 'reportes.ver',
         ];

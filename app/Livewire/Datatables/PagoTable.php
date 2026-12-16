@@ -135,6 +135,7 @@ class PagoTable extends DataTableComponent
             Column::make('Acciones')
                 ->label(fn (Pago $fila) => view('pagos.accion', [
                     'pago' => $fila,
+                    'qr' => $this->ultimoQr($fila),
                     'certificado' => $fila->certificados->first(),
                     'vista' => 'qr',
                 ])),
