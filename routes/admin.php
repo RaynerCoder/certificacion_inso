@@ -561,10 +561,10 @@ Route::put('/interoperabilidad/openbcb/entidad-cuentas/actualizar',[OpenBcbEntid
 Route::post('/pagos/{pago}/openbcb/generar-qr', [OpenBcbPagoController::class, 'generarQr'])->name('pagos_openbcb_generar_qr');
 
 // Consulta OpenBCB y guarda o actualiza las operaciones encontradas para el QR.
-Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar', [OpenBcbPagoController::class, 'consultarQr'])->name('pagos_openbcb_consultar_qr');
+Route::post('/pagos/openbcb/{pagoOpenBcb}/consultar', [OpenBcbPagoController::class, 'consultarEstadoQrYRegistrarPago'])->name('pagos_openbcb_consultar_qr');
 
 // Consulta el estado del QR para mostrarlo sin modificar el pago ni sus ordenes.
-Route::get('/pagos/openbcb/{pagoOpenBcb}/consultar-estado', [OpenBcbPagoController::class, 'consultarQrSoloLectura'])->name('pagos_openbcb_consultar_qr_solo_lectura');
+Route::get('/pagos/openbcb/{pagoOpenBcb}/consultar-estado', [OpenBcbPagoController::class, 'consultarEstadoQrSinModificarPago'])->name('pagos_openbcb_consultar_qr_solo_lectura');
 
 // Abre el detalle del pago para un trámite que requiere evidencia PAGO.
 Route::get('/pagos/openbcb/tramites/{certificado}', [OpenBcbPagoController::class, 'mostrarPago'])->name('pagos_openbcb_mostrar_pago');

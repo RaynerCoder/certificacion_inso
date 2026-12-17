@@ -9,7 +9,15 @@
             xs
             data-consultar-qr
             data-url-consulta="{{ route('pagos_openbcb_consultar_qr_solo_lectura', $qr) }}">
-            Consultar
+            Consultar QR
+        </x-wire-button>
+        <x-wire-button
+            type="button"
+            green
+            xs
+            data-conciliar-pago-qr
+            data-url-conciliacion="{{ route('pagos_openbcb_consultar_qr', $qr) }}">
+            Conciliar pago
         </x-wire-button>
     @endif
     @if (($vista ?? null) !== 'qr' && $pago->tipo_pago !== 'QR')

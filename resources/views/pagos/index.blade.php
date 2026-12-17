@@ -66,6 +66,115 @@
             white-space: nowrap;
         }
 
+        .swal2-popup.openbcb-query-modal {
+            padding: 1.25rem;
+        }
+
+        .swal2-popup.openbcb-query-modal .swal2-title {
+            margin: 0 0 .75rem;
+            font-size: 1.35rem;
+        }
+
+        .swal2-popup.openbcb-query-modal .swal2-html-container {
+            margin: 0;
+        }
+
+        .openbcb-query-result-grid {
+            display: grid;
+            grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, 1.15fr);
+            align-items: center;
+            gap: 0;
+            padding: 6px 4px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .openbcb-query-result-item {
+            min-width: 0;
+            padding: 5px 10px;
+        }
+
+        .openbcb-query-result-message,
+        .openbcb-query-result-identifiers {
+            padding-left: 14px;
+            border-left: 1px solid #e2e8f0;
+        }
+
+        @media (max-width: 640px) {
+            .openbcb-query-result-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .openbcb-query-result-message,
+            .openbcb-query-result-identifiers {
+                padding: 8px 10px 0;
+                border-top: 1px solid #e2e8f0;
+                border-left: 0;
+            }
+        }
+
+        .openbcb-query-label {
+            margin-bottom: 2px;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .openbcb-query-value {
+            color: #172033;
+            font-size: 13px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .openbcb-query-chip {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 3px 9px;
+            background: #dcfce7;
+            color: #166534;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+
+        .openbcb-query-orders-empty {
+            display: block;
+            margin-top: 8px;
+            padding: 8px 12px;
+            border-radius: 5px;
+            background: #f8fafc;
+            color: #475569;
+            font-size: 12px;
+            text-align: left;
+        }
+
+        .openbcb-query-orders {
+            border-collapse: collapse;
+            width: 100%;
+            min-width: 620px;
+            text-align: left;
+            font-size: 12px;
+        }
+
+        .openbcb-query-orders thead {
+            position: sticky;
+            top: 0;
+            background: #edf7f6;
+            color: #0f766e;
+        }
+
+        .openbcb-query-orders th,
+        .openbcb-query-orders td {
+            padding: 8px 9px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .openbcb-query-orders tbody tr:nth-child(even) {
+            background: #f8fbfb;
+        }
+
         @media (max-width: 900px) {
             .pagos-table-shell table {
                 min-width: 780px;
@@ -83,7 +192,7 @@
             <script>
                 // Convierte los datos recibidos en texto seguro antes de mostrarlos en el modal.
                 function escaparTextoModal(valor) {
-                    return String(valor ?? 'Sin dato').replace(/[&<>"']/g, caracter => ({
+                    return String(valor ?? '').replace(/[&<>"']/g, caracter => ({
                         '&': '&amp;',
                         '<': '&lt;',
                         '>': '&gt;',
@@ -92,64 +201,64 @@
                     })[caracter]);
                 }
 
-                // Presenta las ordenes que OpenBCB devuelve para el QR consultado.
-                function crearContenidoConsultaQr(datos) {
+                // Organiza el resultado de OpenBCB para mostrarlo en el modal.
+                function crearContenidoConsultaQr(datos, mensajeOpenBcb) {
                     const ordenes = Array.isArray(datos.ordenes) ? datos.ordenes : [];
                     const identificadorQr = escaparTextoModal(datos.idQr);
                     const identificadorEntidad = escaparTextoModal(datos.idEntidad);
+                    const respuestaOpenBcb = escaparTextoModal(mensajeOpenBcb);
 
                     const resumen = `
-                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;text-align:left;margin-bottom:18px">
-                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px">
-                                <div style="font-size:12px;color:#64748b">CODIGO QR</div>
-                                <div style="margin-top:4px;word-break:break-all">${identificadorQr}</div>
+                        <div class="openbcb-query-result-grid" style="text-align:left;line-height:1.45">
+                            <div class="openbcb-query-result-item">
+                                <div class="openbcb-query-label">Estado de la consulta</div>
+                                <span class="openbcb-query-chip">Correcta</span>
                             </div>
-                            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px">
-                                <div style="font-size:12px;color:#64748b">ID DE ENTIDAD</div>
-                                <div style="margin-top:4px">${identificadorEntidad}</div>
+                            <div class="openbcb-query-result-item openbcb-query-result-message">
+                                <div class="openbcb-query-label">Respuesta de OpenBCB</div>
+                                <div class="openbcb-query-value">${respuestaOpenBcb}</div>
+                            </div>
+                            <div class="openbcb-query-result-item openbcb-query-result-identifiers">
+                                <div class="openbcb-query-label">ID QR</div>
+                                <div class="openbcb-query-value">${identificadorQr}</div>
+                                <div class="openbcb-query-label" style="margin-top:6px">ID de entidad</div>
+                                <div class="openbcb-query-value">${identificadorEntidad}</div>
                             </div>
                         </div>`;
 
                     if (ordenes.length === 0) {
                         return resumen + `
-                            <div style="padding:14px;border-radius:8px;background:#f8fafc;color:#475569;text-align:left">
-                                OpenBCB no devolvio ordenes pagadas para este QR.
-                            </div>
-                            <p style="margin:14px 0 0;color:#64748b;font-size:13px;text-align:left">
-                                Esta consulta solo muestra la respuesta; no guarda ordenes ni cambia el estado del pago.
-                            </p>`;
+                            <div class="openbcb-query-orders-empty">OpenBCB no devolvió órdenes pagadas para este QR.</div>`;
                     }
 
-                    const filasOrdenes = ordenes.map((orden, indice) => `
+                    const filasOrdenes = ordenes.map(orden => `
                         <tr>
-                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden.idOrdenDestinatario)}</td>
-                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden.estado)}</td>
-                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden.importe)} ${escaparTextoModal(orden.codMoneda)}</td>
-                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden.fecha)}</td>
-                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden.nombreOriginante)}</td>
-                        </tr>`).join('');
+                            <td style="padding:9px;border-bottom:1px solid #e2e8f0;word-break:break-all">${escaparTextoModal(orden?.idOrdenDestinatario)}</td>
+                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden?.estado)}</td>
+                            <td style="padding:9px;border-bottom:1px solid #e2e8f0;white-space:nowrap">${escaparTextoModal(orden?.importe)} ${escaparTextoModal(orden?.codMoneda)}</td>
+                            <td style="padding:9px;border-bottom:1px solid #e2e8f0;white-space:nowrap">${escaparTextoModal(orden?.fecha)}</td>
+                            <td style="padding:9px;border-bottom:1px solid #e2e8f0">${escaparTextoModal(orden?.nombreOriginante)}</td>
+                        </tr>`
+                    ).join('');
 
                     return resumen + `
-                        <div style="margin-bottom:8px;text-align:left;font-weight:600;color:#334155">
-                            Ordenes devueltas: ${ordenes.length}
+                        <div class="openbcb-query-label" style="margin-top:12px">
+                            Órdenes devueltas
                         </div>
-                        <div style="max-height:320px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px">
-                            <table style="width:100%;border-collapse:collapse;text-align:left;font-size:13px">
-                                <thead style="position:sticky;top:0;background:#f8fafc">
+                        <div style="max-height:280px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px">
+                            <table class="openbcb-query-orders">
+                                <thead>
                                     <tr>
-                                        <th style="padding:9px">Codigo de orden</th>
-                                        <th style="padding:9px">Estado</th>
-                                        <th style="padding:9px">Importe</th>
-                                        <th style="padding:9px">Fecha</th>
-                                        <th style="padding:9px">Originante</th>
+                                        <th>ID de orden</th>
+                                        <th>Estado</th>
+                                        <th>Importe</th>
+                                        <th>Fecha</th>
+                                        <th>Pagador</th>
                                     </tr>
                                 </thead>
                                 <tbody>${filasOrdenes}</tbody>
                             </table>
-                        </div>
-                        <p style="margin:14px 0 0;color:#64748b;font-size:13px;text-align:left">
-                            Esta consulta solo muestra la respuesta; no guarda ordenes ni cambia el estado del pago.
-                        </p>`;
+                        </div>`;
                 }
 
                 // Consulta el QR seleccionado y muestra la respuesta de OpenBCB en un modal.
@@ -170,7 +279,7 @@
 
                     Swal.fire({
                         title: 'Consultando QR',
-                        text: 'Se consultara el estado actual en OpenBCB.',
+                        text: 'Se consultará el estado actual en OpenBCB.',
                         allowOutsideClick: false,
                         allowEscapeKey: false,
                         didOpen: () => Swal.showLoading(),
@@ -201,10 +310,10 @@
                         }
 
                         Swal.fire({
-                            icon: 'success',
-                            title: 'Consulta completada',
-                            html: crearContenidoConsultaQr(resultado.datos || {}),
-                            width: 820,
+                            title: 'Estado del QR en OpenBCB',
+                            html: crearContenidoConsultaQr(resultado.datos || {}, resultado.mensaje),
+                            width: 'min(900px, 95vw)',
+                            customClass: { popup: 'openbcb-query-modal' },
                             confirmButtonText: 'Cerrar',
                             confirmButtonColor: '#0f766e',
                         });
@@ -218,6 +327,109 @@
                         });
                     } finally {
                         botonConsulta.disabled = false;
+                    }
+                });
+
+                // Pide confirmacion antes de conciliar y cambiar el estado del pago.
+                document.addEventListener('click', async evento => {
+                    const botonConciliar = evento.target.closest('[data-conciliar-pago-qr]');
+
+                    if (!botonConciliar) {
+                        return;
+                    }
+
+                    const confirmacion = await Swal.fire({
+                        icon: 'warning',
+                        title: 'Verificar y registrar pago',
+                        text: 'Se consultara OpenBCB. El pago se registrara solo si coinciden el QR, la orden procesada, el importe y la moneda.',
+                        showCancelButton: true,
+                        confirmButtonText: 'Si, verificar y registrar',
+                        cancelButtonText: 'Cancelar',
+                        confirmButtonColor: '#0f766e',
+                        cancelButtonColor: '#64748b',
+                        reverseButtons: true,
+                    });
+
+                    if (!confirmacion.isConfirmed) {
+                        return;
+                    }
+
+                    const urlConciliacion = botonConciliar.dataset.urlConciliacion;
+                    const tokenCsrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+                    if (!urlConciliacion || !tokenCsrf) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'No se pudo iniciar la conciliacion',
+                            text: 'Recarga la pagina e intenta nuevamente.',
+                            confirmButtonColor: '#0f766e',
+                        });
+                        return;
+                    }
+
+                    botonConciliar.disabled = true;
+
+                    Swal.fire({
+                        title: 'Verificando pago',
+                        text: 'Esperando la respuesta actual de OpenBCB.',
+                        allowOutsideClick: false,
+                        allowEscapeKey: false,
+                        didOpen: () => Swal.showLoading(),
+                    });
+
+                    try {
+                        const respuestaHttp = await fetch(urlConciliacion, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': tokenCsrf,
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                        });
+
+                        const tipoContenido = respuestaHttp.headers.get('content-type') || '';
+
+                        if (!tipoContenido.includes('application/json')) {
+                            throw new Error(`El servidor devolvio una respuesta inesperada (HTTP ${respuestaHttp.status}).`);
+                        }
+
+                        const resultado = await respuestaHttp.json();
+
+                        if (!respuestaHttp.ok || !resultado.finalizado) {
+                            const errores = Array.isArray(resultado.errores)
+                                ? resultado.errores.join(' ')
+                                : '';
+                            const detalle = [resultado.mensaje, errores]
+                                .filter(Boolean)
+                                .join(' ');
+
+                            throw new Error(detalle || `No se pudo conciliar el pago (HTTP ${respuestaHttp.status}).`);
+                        }
+
+                        const pagoConfirmado = resultado.datos?.pagoConfirmado === true;
+
+                        await Swal.fire({
+                            icon: pagoConfirmado ? 'success' : 'info',
+                            title: pagoConfirmado ? 'Pago registrado' : 'Pago pendiente',
+                            text: resultado.mensaje || 'OpenBCB respondio la consulta.',
+                            confirmButtonText: 'Cerrar',
+                            confirmButtonColor: '#0f766e',
+                        });
+
+                        if (pagoConfirmado) {
+                            window.location.reload();
+                        }
+                    } catch (error) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'No se pudo verificar el pago',
+                            text: error.message || 'Ocurrio un error al consultar OpenBCB.',
+                            confirmButtonText: 'Cerrar',
+                            confirmButtonColor: '#0f766e',
+                        });
+                    } finally {
+                        botonConciliar.disabled = false;
                     }
                 });
             </script>

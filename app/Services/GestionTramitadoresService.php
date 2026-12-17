@@ -140,6 +140,15 @@ class GestionTramitadoresService
      */
     public function usuarioPuedeConsultarTramite(User $usuario, Certificado $certificado): bool
     {
+        // El superadministrador tiene acceso institucional y quien registro el tramite
+        // debe poder abrir el pago al que se le redirige despues de enviarlo.
+        if (
+            $usuario->esSuperAdministrador()
+            || (int) $certificado->id_usuario_registro === (int) $usuario->id
+        ) {
+            return true;
+        }
+
         $certificado->loadMissing('beneficiario.usuario', 'tramitador.usuario');
 
         if ((int) $certificado->beneficiario?->usuarioAcceso()?->id === (int) $usuario->id) {

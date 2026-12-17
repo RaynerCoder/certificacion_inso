@@ -3043,7 +3043,8 @@ class SeguimientoController extends Controller
     {
         return (bool) $usuario
             && (
-                $usuario->tieneRol('administrador')
+                $usuario->esSuperAdministrador()
+                || $usuario->tieneRol('administrador')
                 || $usuario->tieneRol('funcionario')
                 || $this->usuarioTieneCargoActivo($usuario)
             );

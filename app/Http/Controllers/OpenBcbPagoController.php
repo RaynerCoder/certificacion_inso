@@ -232,26 +232,43 @@ class OpenBcbPagoController extends Controller
     }
 
     // Consulta el QR, guarda las ordenes devueltas y revisa si el pago fue confirmado.
-    public function consultarQr(
+    public function consultarEstadoQrYRegistrarPago(
         Request $solicitud,
         PagoOpenBcb $pagoOpenBcb
-    ) {
+    ): JsonResponse {
         $pago = $pagoOpenBcb->pago;
 
         if (! $pago) {
-            abort(404, 'No se encontró el pago relacionado con este QR.');
+            return response()->json([
+                'finalizado' => false,
+                'mensaje' => 'No se encontro el pago relacionado con este QR.',
+            ], 404);
         }
 
         $this->validarAccesoAlPago($solicitud, $pago);
 
-        if (blank($pagoOpenBcb->codigo_qr)) {
+        $idQrSolicitado = trim((string) $pagoOpenBcb->codigo_qr);
+
+        if ($idQrSolicitado === '') {
             return response()->json([
                 'finalizado' => false,
                 'mensaje' => 'Este registro no tiene un identificador de QR.',
             ], 422);
         }
 
-        $respuestaOpenBcb = $this->openBcbService->consultarQrServicio($pagoOpenBcb->codigo_qr);
+        // Consulta en OpenBCB el estado actual del QR.
+        try {
+            $respuestaOpenBcb = $this->openBcbService->consultarEstadoQrServicio(
+                $idQrSolicitado
+            );
+        } catch (\Throwable $error) {
+            report($error);
+
+            return response()->json([
+                'finalizado' => false,
+                'mensaje' => 'No se pudo consultar el QR en OpenBCB.',
+            ], 502);
+        }
 
         if (! data_get($respuestaOpenBcb, 'finalizado', false)) {
             return response()->json([
@@ -264,13 +281,33 @@ class OpenBcbPagoController extends Controller
             ], 502);
         }
 
-        $ordenes = data_get(
-            $respuestaOpenBcb,
-            'datos.ordenes',
-            []
-        );
+        $datosQr = data_get($respuestaOpenBcb, 'datos', []);
+        $idQrDevuelto = trim((string) data_get($datosQr, 'idQr', ''));
+
+        // Confirma que OpenBCB respondio sobre el mismo QR del pago.
+        if ($idQrDevuelto === '' || $idQrDevuelto !== $idQrSolicitado) {
+            return response()->json([
+                'finalizado' => false,
+                'mensaje' => 'El QR devuelto por OpenBCB no coincide con el QR del pago.',
+            ], 502);
+        }
+
+        $ordenes = data_get($datosQr, 'ordenes', []);
+        $ordenes = is_array($ordenes) ? $ordenes : [];
+        $pagoConfirmado = false;
 
         foreach ($ordenes as $orden) {
+            if (! is_array($orden)) {
+                continue;
+            }
+
+            // Ignora las ordenes que no pertenecen al QR consultado.
+            $idQrDeLaOrden = trim((string) data_get($orden, 'idQr', ''));
+
+            if ($idQrDeLaOrden !== $idQrSolicitado) {
+                continue;
+            }
+
             $identificadorOrden = data_get(
                 $orden,
                 'idOrdenDestinatario'
@@ -297,26 +334,39 @@ class OpenBcbPagoController extends Controller
                     ?? data_get($respuestaOpenBcb, 'datos.metaData'),
             ];
 
-            // El servicio guarda y confirma solo si la orden coincide con el pago.
-            $this->confirmarPagoOpenBcb->confirmarPago(
+            // Registra el pago solo si estado, importe y moneda coinciden.
+            $ordenConfirmoPago = $this->confirmarPagoOpenBcb->confirmarPago(
                 $pagoOpenBcb,
                 $orden,
                 $datosOrden
             );
+
+            if ($ordenConfirmoPago) {
+                $pagoConfirmado = true;
+            }
+        }
+
+        if ($pagoConfirmado) {
+            $mensaje = 'OpenBCB confirmo el pago y el tramite paso a revision.';
+        } elseif ($ordenes === []) {
+            $mensaje = 'OpenBCB no devolvio ordenes pagadas. El pago sigue pendiente.';
+        } else {
+            $mensaje = 'OpenBCB devolvio ordenes, pero ninguna cumplio las validaciones del pago.';
         }
 
         return response()->json([
             'finalizado' => true,
-            'mensaje' => data_get($respuestaOpenBcb, 'mensaje'),
+            'mensaje' => $mensaje,
             'datos' => [
-                'idQr' => data_get($respuestaOpenBcb, 'datos.idQr'),
+                'idQr' => $idQrDevuelto,
+                'pagoConfirmado' => $pagoConfirmado,
                 'ordenes' => $pagoOpenBcb->ordenes()->get(),
             ],
         ]);
     }
 
     // Consulta OpenBCB y devuelve la respuesta sin guardar cambios en el pago.
-    public function consultarQrSoloLectura(
+    public function consultarEstadoQrSinModificarPago(
         Request $solicitud,
         PagoOpenBcb $pagoOpenBcb
     ): JsonResponse {
@@ -339,7 +389,7 @@ class OpenBcbPagoController extends Controller
         }
 
         try {
-            $respuestaOpenBcb = $this->openBcbService->consultarQrServicio(
+            $respuestaOpenBcb = $this->openBcbService->consultarEstadoQrServicio(
                 $pagoOpenBcb->codigo_qr
             );
         } catch (\Throwable $error) {
@@ -368,13 +418,9 @@ class OpenBcbPagoController extends Controller
 
         return response()->json([
             'finalizado' => true,
-            'mensaje' => data_get(
-                $respuestaOpenBcb,
-                'mensaje',
-                'Consulta completada.'
-            ),
+            'mensaje' => data_get($respuestaOpenBcb, 'mensaje'),
             'datos' => [
-                'idQr' => data_get($datosQr, 'idQr', $pagoOpenBcb->codigo_qr),
+                'idQr' => data_get($datosQr, 'idQr'),
                 'idEntidad' => data_get($datosQr, 'idEntidad'),
                 'ordenes' => is_array($ordenes) ? $ordenes : [],
             ],

@@ -1,4 +1,4 @@
-<div class="flex items-center space-x-2">
+<div class="producto-acciones flex items-center gap-1">
 
     {{-- Ver --}}
     <x-wire-button href="{{ route('productos_show', $producto) }}" emerald xs>

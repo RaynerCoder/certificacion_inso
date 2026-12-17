@@ -84,7 +84,7 @@ class OpenBcbNotificacionController extends Controller
         }
 
         // Consulta a OpenBCB para verificar el estado actual del QR.
-        $respuestaQr = $openBcb->consultarQrServicio($datos['idQR']);
+        $respuestaQr = $openBcb->consultarEstadoQrServicio($datos['idQR']);
 
         if (! data_get($respuestaQr, 'finalizado', false)) {
             return response()->json([

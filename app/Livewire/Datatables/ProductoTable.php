@@ -50,8 +50,8 @@ class ProductoTable extends DataTableComponent
                 $nombre = filled($valor) ? (string) $valor : 'Sin nombre comercial';
 
                 // El ancho permite que los nombres extensos bajen de línea sin ensanchar toda la tabla.
-                return '<div style="min-width: 240px; max-width: 420px; white-space: normal; '
-                    .'overflow-wrap: anywhere; line-height: 1.4;">'.nl2br(e($nombre)).'</div>';
+                return '<div class="producto-nombre-comercial" style="min-width: 240px; max-width: 420px; white-space: normal; '
+                    .'overflow-wrap: anywhere; line-height: 1.25;">'.nl2br(e($nombre)).'</div>';
             })
             ->html()
             ->sortable();
@@ -92,7 +92,7 @@ class ProductoTable extends DataTableComponent
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : 'bg-slate-100 text-slate-600 border-slate-200';
 
-        return '<span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ' . $clase . '">'
+        return '<span class="producto-chip-estado inline-flex rounded-full border px-2 py-0.5 text-xs font-bold ' . $clase . '">'
             . e(ucfirst(strtolower($texto)))
             . '</span>';
     }
@@ -139,14 +139,14 @@ class ProductoTable extends DataTableComponent
                 ? $etiqueta.': '.$representantes->implode(', ')
                 : 'Sin representante legal activo';
 
-            return '<div style="min-width: 260px; max-width: 380px; white-space: normal; line-height: 1.35;">'
-                .'<div style="font-weight: 700; color: #0f172a; overflow-wrap: anywhere;">'.e($nombreEmpresa).'</div>'
-                .'<div style="margin-top: 3px; color: #64748b; font-size: 0.75rem; overflow-wrap: anywhere;">'.e($detalle).'</div>'
+            return '<div style="min-width: 260px; max-width: 380px; white-space: normal; line-height: 1.2;">'
+                .'<div class="producto-importador-empresa" style="font-weight: 700; color: #0f172a; overflow-wrap: anywhere;">'.e($nombreEmpresa).'</div>'
+                .'<div class="producto-importador-detalle" style="margin-top: 2px; color: #64748b; font-size: 0.6875rem; overflow-wrap: anywhere;">'.e($detalle).'</div>'
                 .'</div>';
         }
 
-        return '<div style="min-width: 220px; max-width: 340px; white-space: normal; '
-            .'font-weight: 700; line-height: 1.35; overflow-wrap: anywhere;">'
+        return '<div class="producto-importador-natural" style="min-width: 220px; max-width: 340px; white-space: normal; '
+            .'font-weight: 700; line-height: 1.2; overflow-wrap: anywhere;">'
             .e($this->nombrePersona($persona, 'Persona natural sin nombre')).'</div>';
     }
 

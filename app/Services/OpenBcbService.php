@@ -317,7 +317,7 @@ class OpenBcbService
     }
 
     // Consulta el estado de un QR y obtiene las ordenes pagadas asociadas.
-    public function consultarQrServicio(string $idQr): array
+    public function consultarEstadoQrServicio(string $idQr): array
     {
         $endpoint = config('services.openbcb.endpoints.qr_consultar');
 
