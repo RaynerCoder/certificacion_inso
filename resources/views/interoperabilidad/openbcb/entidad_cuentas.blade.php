@@ -373,12 +373,12 @@
                         <details class="openbcb-columns">
                             <summary>Columnas</summary>
                             <div class="openbcb-columns-menu">
-                                <label><input type="checkbox" data-columna="eif" checked> EIF</label>
-                                <label><input type="checkbox" data-columna="eifCuenta" checked> Referencia EIF</label>
-                                <label><input type="checkbox" data-columna="cta" checked> CTA</label>
-                                <label><input type="checkbox" data-columna="ciNitTitular" checked> CI / NIT</label>
-                                <label><input type="checkbox" data-columna="nombreTitular" checked> Titular</label>
-                                <label><input type="checkbox" data-columna="estado" checked> Estado</label>
+                                <label><input type="checkbox" data-columna="eif" checked> eif</label>
+                                <label><input type="checkbox" data-columna="eifCuenta" checked> eifCuenta</label>
+                                <label><input type="checkbox" data-columna="cta" checked> cta</label>
+                                <label><input type="checkbox" data-columna="ciNitTitular" checked> ciNitTitular</label>
+                                <label><input type="checkbox" data-columna="nombreTitular" checked> nombreTitular</label>
+                                <label><input type="checkbox" data-columna="estado" checked> estado</label>
                                 <label><input type="checkbox" data-columna="acciones" checked> Acción</label>
                             </div>
                         </details>
@@ -396,16 +396,13 @@
                     <table class="openbcb-table">
                         <thead>
                             <tr>
-                                <th data-col="eif"><button type="button" data-ordenar="eif">EIF ↕</button></th>
-                                <th data-col="eifCuenta"><button type="button" data-ordenar="eifCuenta">Referencia EIF
-                                        ↕</button></th>
-                                <th data-col="cta"><button type="button" data-ordenar="cta">CTA de OpenBCB ↕</button>
+                                <th data-col="eif"><button type="button" data-ordenar="eif">eif ↕</button></th>
+                                <th data-col="eifCuenta"><button type="button" data-ordenar="eifCuenta">eifCuenta ↕</button></th>
+                                <th data-col="cta"><button type="button" data-ordenar="cta">cta ↕</button>
                                 </th>
-                                <th data-col="ciNitTitular"><button type="button" data-ordenar="ciNitTitular">CI / NIT
-                                        ↕</button></th>
-                                <th data-col="nombreTitular"><button type="button" data-ordenar="nombreTitular">Titular
-                                        ↕</button></th>
-                                <th data-col="estado"><button type="button" data-ordenar="estado">Estado ↕</button>
+                                <th data-col="ciNitTitular"><button type="button" data-ordenar="ciNitTitular">ciNitTitular ↕</button></th>
+                                <th data-col="nombreTitular"><button type="button" data-ordenar="nombreTitular">nombreTitular ↕</button></th>
+                                <th data-col="estado"><button type="button" data-ordenar="estado">estado ↕</button>
                                 </th>
                                 <th data-col="acciones">Acción</th>
                             </tr>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\OpenBcbHttpException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -35,14 +36,6 @@ class OpenBcbService
     {
         $respuestaGet = $this->enviarGetFirmadoOpenBcb('');
         $respuestaPost = $this->enviarPostFirmadoOpenBcb('', '');
-
-        foreach (['GET' => $respuestaGet, 'POST' => $respuestaPost,] as $metodo => $respuesta)
-        {
-            if (! data_get($respuesta, 'finalizado', false))
-            {
-                throw new RuntimeException("OpenBCB no confirmo la solicitud {$metodo} firmada.");
-            }
-        }
 
         return [
             'GET' => $respuestaGet,
@@ -183,14 +176,14 @@ class OpenBcbService
         if ($response->failed()) {
             Log::warning('OpenBCB respondio con error en una solicitud GET.', [
                 'status' => $response->status(),
-                'body' => $this->ocultarDatosSensiblesEnLog($response->json() ?? []),
+                'body' => $this->ocultarDatosSensiblesEnLog(
+                    is_array($response->json()) ? $response->json() : []
+                ),
             ]);
 
-            throw new RuntimeException(
-                'OpenBCB respondio con HTTP ' .
-                $response->status() .
-                ' - ' .
-                $response->body()
+            throw new OpenBcbHttpException(
+                $response->status(),
+                $response->json() ?? $response->body()
             );
         }
 
@@ -231,25 +224,17 @@ class OpenBcbService
             ->post($url);
 
         if ($response->failed()) {
-            $respuestaError = $response->json();
-            $respuestaError = is_array($respuestaError)
-                ? $respuestaError
-                : [];
-
             Log::warning('OpenBCB respondio con error en una solicitud POST.', [
                 'status' => $response->status(),
-                'body' => $this->ocultarDatosSensiblesEnLog($respuestaError),
+                'body' => $this->ocultarDatosSensiblesEnLog(
+                    is_array($response->json()) ? $response->json() : []
+                ),
             ]);
 
-            return [
-                'finalizado' => false,
-                'mensaje' => data_get(
-                    $respuestaError,
-                    'mensaje',
-                    'OpenBCB respondio con HTTP ' . $response->status()
-                ),
-                'errores' => data_get($respuestaError, 'errores', []),
-            ];
+            throw new OpenBcbHttpException(
+                $response->status(),
+                $response->json() ?? $response->body()
+            );
         }
 
         return $response->json() ?? [];
@@ -341,19 +326,22 @@ class OpenBcbService
     {
         $camposSensibles = [
             'access_token',
-            'accessToken',
+            'accesstoken',
             'token',
             'shared_secret',
-            'sharedSecret',
+            'sharedsecret',
+            'key_id',
+            'keyid',
             'secret',
             'authorization',
-            'Authorization',
-            'X-Signature',
+            'x-signature',
         ];
 
-        foreach ($camposSensibles as $campo) {
-            if (array_key_exists($campo, $data)) {
+        foreach ($data as $campo => $valor) {
+            if (in_array(strtolower((string) $campo), $camposSensibles, true)) {
                 $data[$campo] = '[OCULTO]';
+            } elseif (is_array($valor)) {
+                $data[$campo] = $this->ocultarDatosSensiblesEnLog($valor);
             }
         }
 
@@ -388,11 +376,16 @@ class OpenBcbService
             ->put($url);
 
         if ($response->failed()) {
-            throw new RuntimeException(
-                'OpenBCB respondio con HTTP ' .
-                $response->status() .
-                ' - ' .
-                $response->body()
+            Log::warning('OpenBCB respondio con error en una solicitud PUT.', [
+                'status' => $response->status(),
+                'body' => $this->ocultarDatosSensiblesEnLog(
+                    is_array($response->json()) ? $response->json() : []
+                ),
+            ]);
+
+            throw new OpenBcbHttpException(
+                $response->status(),
+                $response->json() ?? $response->body()
             );
         }
 

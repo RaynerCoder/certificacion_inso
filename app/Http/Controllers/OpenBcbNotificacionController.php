@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\PagoOpenBcb;
+use App\Models\OpenbcbCredencial;
 use App\Services\ConfirmarPagoOpenBcbService;
 use App\Services\OpenBcbService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Throwable;
 
 class OpenBcbNotificacionController extends Controller
 {
+    private const MENSAJE_NOTIFICACION_RECIBIDA = 'Operación ejecutada correctamente';
+    private const MENSAJE_SOLICITUD_INVALIDA = 'Los datos de la solicitud tiene errores';
+    private const MENSAJE_TOKEN_REQUERIDO = 'La solicitud requiere un token de autorización';
+    private const MENSAJE_ACCESO_PROHIBIDO = 'El acceso al recurso solicitado está prohibido';
+
     // Recibe la notificacion, verifica el QR y procesa el pago correspondiente.
     public function recibirNotificacionPago(
         Request $solicitud,
@@ -18,9 +25,13 @@ class OpenBcbNotificacionController extends Controller
         OpenBcbService $openBcb
     ): JsonResponse {
         // Comprueba que el aviso tenga el token Bearer configurado.
-        $tokenEsperado = trim(
-            (string) config('services.openbcb.notification.token')
-        );
+        $credencialesEntidad = OpenbcbCredencial::query()
+            ->where('id_entidad', (string) config('services.openbcb.entity_id'))
+            ->first();
+        $tokenEsperado = trim((string) (
+            $credencialesEntidad?->token_notificacion
+            ?: config('services.openbcb.notification.token')
+        ));
         $tokenRecibido = trim(
             (string) $solicitud->bearerToken()
         );
@@ -32,30 +43,42 @@ class OpenBcbNotificacionController extends Controller
         ) {
             return response()->json([
                 'finalizado' => false,
-                'mensaje' => 'Falta el token Bearer o no coincide con el configurado.',
+                'mensaje' => self::MENSAJE_TOKEN_REQUERIDO,
+                'datos' => '',
             ], 401);
         }
 
-        // Comprueba que el aviso tenga los campos y formatos requeridos.
-        $validador = Validator::make($solicitud->all(), [
-            'idQR' => ['required', 'string', 'max:100'],
-            'idOrdenDestinatario' => ['required', 'string', 'max:100'],
-            'eif' => ['nullable', 'string', 'max:50'],
-            'ciNitOriginante' => ['nullable', 'string', 'max:30'],
-            'nombreOriginante' => ['nullable', 'string', 'max:255'],
-            'cuentaOrigen' => ['nullable', 'string', 'max:100'],
-            'eifOrigen' => ['nullable', 'string', 'max:50'],
-            'tipoNotificacion' => ['nullable', 'in:T1,T2'],
-            'codMoneda' => ['required', 'string', 'size:3'],
-            'importe' => ['required', 'numeric', 'min:1'],
-            'estado' => ['required', 'in:PROCESADO,RECHAZADO,NO PROCESADO'],
-            'metaData' => ['nullable', 'array'],
-        ]);
+        // Valida los datos necesarios para identificar y comprobar el pago.
+        $validador = Validator::make(
+            $solicitud->all(),
+            [
+                'idQR' => ['required', 'string', 'max:100'],
+                'idOrdenDestinatario' => ['required', 'string', 'max:100'],
+                'eif' => ['nullable', 'string', 'max:50'],
+                'ciNitOriginante' => ['nullable', 'string', 'max:30'],
+                'nombreOriginante' => ['nullable', 'string', 'max:255'],
+                'cuentaOrigen' => ['nullable', 'string', 'max:100'],
+                'eifOrigen' => ['nullable', 'string', 'max:50'],
+                'tipoNotificacion' => ['nullable', 'in:T1,T2'],
+                'codMoneda' => ['required', 'string'],
+                'importe' => ['required', 'numeric'],
+                'estado' => ['required', 'in:PROCESADO,RECHAZADO,NO PROCESADO'],
+                'metaData' => ['nullable', 'array'],
+            ],
+            [],
+            [
+                'idQR' => 'idQR',
+                'idOrdenDestinatario' => 'idOrdenDestinatario',
+                'codMoneda' => 'codMoneda',
+                'importe' => 'importe',
+                'estado' => 'estado',
+            ]
+        );
 
         if ($validador->fails()) {
             return response()->json([
                 'finalizado' => false,
-                'mensaje' => 'La notificacion contiene datos invalidos.',
+                'mensaje' => self::MENSAJE_SOLICITUD_INVALIDA,
                 'errores' => array_values($validador->errors()->all()),
             ], 400);
         }
@@ -70,7 +93,8 @@ class OpenBcbNotificacionController extends Controller
         if (! $pagoOpenBcb) {
             return response()->json([
                 'finalizado' => false,
-                'mensaje' => 'No existe un pago registrado para el codigo QR recibido.',
+                'mensaje' => self::MENSAJE_ACCESO_PROHIBIDO,
+                'datos' => '',
             ], 403);
         }
 
@@ -78,35 +102,52 @@ class OpenBcbNotificacionController extends Controller
         if (strtoupper(trim($datos['estado'])) !== 'PROCESADO') {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'Aviso recibido, pero el pago no fue confirmado.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
 
-        // Consulta a OpenBCB para verificar el estado actual del QR.
-        $respuestaQr = $openBcb->consultarEstadoQrServicio($datos['idQR']);
+        // Consulta el QR para confirmar la orden con la respuesta oficial.
+        try {
+            $respuestaQr = $openBcb->consultarEstadoQrServicio($datos['idQR']);
+        } catch (Throwable $error) {
+            report($error);
+
+            return response()->json([
+                'finalizado' => true,
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
+                'datos' => $datos,
+            ], 200);
+        }
 
         if (! data_get($respuestaQr, 'finalizado', false)) {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'Aviso recibido, pero no se pudo verificar el QR. El pago sigue pendiente.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
 
         // Compara el QR consultado con el codigo QR de la notificacion.
         $idQrConsultado = trim((string) data_get($respuestaQr, 'datos.idQr', ''));
+        $idEntidadConsultada = trim((string) data_get($respuestaQr, 'datos.idEntidad', ''));
+        $idEntidadConfigurada = trim((string) config('services.openbcb.entity_id'));
         $idQrNotificado = trim((string) $datos['idQR']);
 
-        if ($idQrConsultado === '' || $idQrConsultado !== $idQrNotificado) {
+        if (
+            $idQrConsultado === ''
+            || $idQrConsultado !== $idQrNotificado
+            || $idEntidadConsultada === ''
+            || $idEntidadConsultada !== $idEntidadConfigurada
+        ) {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'Aviso recibido, pero el QR consultado no coincide. El pago sigue pendiente.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
 
-        // Busca la orden indicada en el aviso dentro de la respuesta del QR.
+        // Busca la orden solo si pertenece al QR y coincide con el aviso recibido.
         $ordenesQr = data_get($respuestaQr, 'datos.ordenes', []);
         $ordenesQr = is_array($ordenesQr) ? $ordenesQr : [];
         $ordenEncontrada = null;
@@ -119,8 +160,14 @@ class OpenBcbNotificacionController extends Controller
             $idOrdenQr = trim(
                 (string) data_get($orden, 'idOrdenDestinatario', '')
             );
+            $idQrDeLaOrden = trim(
+                (string) data_get($orden, 'idQr', '')
+            );
 
-            if ($idOrdenQr === trim((string) $datos['idOrdenDestinatario'])) {
+            if (
+                $idOrdenQr === trim((string) $datos['idOrdenDestinatario'])
+                && $idQrDeLaOrden === $idQrNotificado
+            ) {
                 $ordenEncontrada = $orden;
                 break;
             }
@@ -129,7 +176,7 @@ class OpenBcbNotificacionController extends Controller
         if (! $ordenEncontrada) {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'Aviso recibido, pero la orden no aparecio en la consulta del QR. El pago sigue pendiente.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
@@ -142,7 +189,28 @@ class OpenBcbNotificacionController extends Controller
         if ($estadoOrden !== 'PROCESADO') {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'La orden no figura como procesada en OpenBCB. El pago sigue pendiente.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
+                'datos' => $datos,
+            ], 200);
+        }
+
+        // Comprueba que el importe y la moneda del aviso coincidan con la orden oficial.
+        $monedaAviso = strtoupper(trim((string) $datos['codMoneda']));
+        $monedaOrden = strtoupper(
+            trim((string) data_get($ordenEncontrada, 'codMoneda', ''))
+        );
+        $importeAviso = round((float) $datos['importe'], 2);
+        $importeOrden = data_get($ordenEncontrada, 'importe');
+
+        if (
+            ! is_numeric($importeOrden)
+            || $monedaOrden === ''
+            || $monedaAviso !== $monedaOrden
+            || $importeAviso !== round((float) $importeOrden, 2)
+        ) {
+            return response()->json([
+                'finalizado' => true,
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
@@ -174,15 +242,15 @@ class OpenBcbNotificacionController extends Controller
         if (! $pagoConfirmado) {
             return response()->json([
                 'finalizado' => true,
-                'mensaje' => 'La orden fue procesada, pero sus datos no coinciden con el pago registrado. El pago no se confirmo.',
+                'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
                 'datos' => $datos,
             ], 200);
         }
 
-        // Informa que OpenBCB confirmo la orden y el pago se registro correctamente.
+        // Devuelve el acuse de recepcion definido para la notificacion.
         return response()->json([
             'finalizado' => true,
-            'mensaje' => 'OpenBCB confirmo la orden. El pago se registro y el tramite paso a revision.',
+            'mensaje' => self::MENSAJE_NOTIFICACION_RECIBIDA,
             'datos' => $datos,
         ], 200);
     }

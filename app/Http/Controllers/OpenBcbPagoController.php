@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\OpenBcbHttpException;
 use App\Models\Certificado;
 use App\Models\Pago;
 use App\Models\PagoOpenBcb;
@@ -159,22 +160,17 @@ class OpenBcbPagoController extends Controller
             ],
         ];
 
-        $respuestaOpenBcb = $this->openBcbService->generarQrServicio($datosSolicitudQr);
+        try {
+            $respuestaOpenBcb = $this->openBcbService->generarQrServicio($datosSolicitudQr);
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
+        }
 
         if (! data_get($respuestaOpenBcb, 'finalizado', false)) {
-            return response()->json([
-                'finalizado' => false,
-                'mensaje' => data_get(
-                    $respuestaOpenBcb,
-                    'mensaje',
-                    'OpenBCB no pudo generar el código QR.'
-                ),
-                'errores' => data_get(
-                    $respuestaOpenBcb,
-                    'errores',
-                    []
-                ),
-            ], 502);
+            return response()->json($respuestaOpenBcb);
         }
 
         $identificadorQr = data_get(
@@ -221,8 +217,8 @@ class OpenBcbPagoController extends Controller
         ]);
 
         return response()->json([
-            'finalizado' => true,
-            'mensaje' => 'QR generado correctamente.',
+            'finalizado' => data_get($respuestaOpenBcb, 'finalizado'),
+            'mensaje' => data_get($respuestaOpenBcb, 'mensaje'),
             'datos' => [
                 'idPagoOpenBcb' => $qrGuardado->id,
                 'idPago' => $pago->id,
@@ -261,6 +257,11 @@ class OpenBcbPagoController extends Controller
             $respuestaOpenBcb = $this->openBcbService->consultarEstadoQrServicio(
                 $idQrSolicitado
             );
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
         } catch (\Throwable $error) {
             report($error);
 
@@ -271,24 +272,24 @@ class OpenBcbPagoController extends Controller
         }
 
         if (! data_get($respuestaOpenBcb, 'finalizado', false)) {
-            return response()->json([
-                'finalizado' => false,
-                'mensaje' => data_get(
-                    $respuestaOpenBcb,
-                    'mensaje',
-                    'No se pudo consultar el QR en OpenBCB.'
-                ),
-            ], 502);
+            return response()->json($respuestaOpenBcb);
         }
 
         $datosQr = data_get($respuestaOpenBcb, 'datos', []);
         $idQrDevuelto = trim((string) data_get($datosQr, 'idQr', ''));
+        $idEntidadDevuelta = trim((string) data_get($datosQr, 'idEntidad', ''));
+        $idEntidadConfigurada = trim((string) config('services.openbcb.entity_id'));
 
-        // Confirma que OpenBCB respondio sobre el mismo QR del pago.
-        if ($idQrDevuelto === '' || $idQrDevuelto !== $idQrSolicitado) {
+        // Confirma que OpenBCB respondio sobre el QR de la entidad configurada.
+        if (
+            $idQrDevuelto === ''
+            || $idQrDevuelto !== $idQrSolicitado
+            || $idEntidadDevuelta === ''
+            || $idEntidadDevuelta !== $idEntidadConfigurada
+        ) {
             return response()->json([
                 'finalizado' => false,
-                'mensaje' => 'El QR devuelto por OpenBCB no coincide con el QR del pago.',
+                'mensaje' => 'La respuesta de OpenBCB no corresponde al QR de la entidad configurada.',
             ], 502);
         }
 
@@ -392,39 +393,21 @@ class OpenBcbPagoController extends Controller
             $respuestaOpenBcb = $this->openBcbService->consultarEstadoQrServicio(
                 $pagoOpenBcb->codigo_qr
             );
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
         } catch (\Throwable $error) {
+            report($error);
+
             return response()->json([
                 'finalizado' => false,
                 'mensaje' => 'No se pudo consultar el QR en OpenBCB.',
-                'detalle' => $error->getMessage(),
             ], 502);
         }
 
-        if (! data_get($respuestaOpenBcb, 'finalizado', false)) {
-            return response()->json([
-                'finalizado' => false,
-                'mensaje' => data_get(
-                    $respuestaOpenBcb,
-                    'mensaje',
-                    'OpenBCB no pudo devolver el estado del QR.'
-                ),
-                'errores' => data_get($respuestaOpenBcb, 'errores', []),
-            ], 502);
-        }
-
-        $datosQr = data_get($respuestaOpenBcb, 'datos', []);
-        $datosQr = is_array($datosQr) ? $datosQr : [];
-        $ordenes = data_get($datosQr, 'ordenes', []);
-
-        return response()->json([
-            'finalizado' => true,
-            'mensaje' => data_get($respuestaOpenBcb, 'mensaje'),
-            'datos' => [
-                'idQr' => data_get($datosQr, 'idQr'),
-                'idEntidad' => data_get($datosQr, 'idEntidad'),
-                'ordenes' => is_array($ordenes) ? $ordenes : [],
-            ],
-        ]);
+        return response()->json($respuestaOpenBcb);
     }
 
     // Devuelve la imagen del QR solo a una persona autorizada.

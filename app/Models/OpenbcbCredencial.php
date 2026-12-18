@@ -12,6 +12,7 @@ class OpenBcbCredencial extends Model
     protected $fillable = [
         'id_entidad',
         'token_credencial',
+        'token_notificacion',
         'key_id',
         'shared_secret',
         'motivo_actualizacion',
@@ -23,6 +24,7 @@ class OpenBcbCredencial extends Model
     {
         return [
             'token_credencial' => 'encrypted',
+            'token_notificacion' => 'encrypted',
             'key_id' => 'encrypted',
             'shared_secret' => 'encrypted',
             'ultima_actualizacion' => 'datetime',

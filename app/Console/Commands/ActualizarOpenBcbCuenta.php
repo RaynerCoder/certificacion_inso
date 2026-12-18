@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\OpenBcbHttpException;
 use App\Services\OpenBcbService;
 use Illuminate\Console\Command;
 use Throwable;
@@ -86,6 +87,20 @@ class ActualizarOpenBcbCuenta extends Command
 
             return self::SUCCESS;
 
+        } catch (OpenBcbHttpException $e) {
+            $this->newLine();
+            $this->error("OpenBCB respondió HTTP {$e->httpStatus}.");
+
+            if (is_string($e->respuestaOpenBcb)) {
+                $this->line($e->respuestaOpenBcb);
+            } else {
+                $this->line(json_encode(
+                    $e->respuestaOpenBcb,
+                    $jsonOptions
+                ) ?: '');
+            }
+
+            return self::FAILURE;
         } catch (Throwable $e) {
             $this->newLine();
             $this->error('No se pudo actualizar la cuenta en OpenBCB.');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\OpenBcbHttpException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 
@@ -9,7 +10,7 @@ use App\Services\OpenBcbService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 use Throwable;
-use App\Models\OpenBcbCredencial;
+use App\Models\OpenbcbCredencial;
 
 class OpenBcbEntidadController extends Controller
 {
@@ -28,11 +29,12 @@ class OpenBcbEntidadController extends Controller
         try {
             $respuesta = $openBcbService->obtenerEntidad();
 
-            if (!data_get($respuesta, 'finalizado', false)) {
-                return response()->json($respuesta, 422);
-            }
-
             return response()->json($respuesta);
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
         } catch (Throwable $error) {
             report($error);
 
@@ -55,15 +57,20 @@ class OpenBcbEntidadController extends Controller
             'direccion.numero' => ['nullable', 'string', 'max:50'],
             'datosContacto' => ['required', 'array'],
             'datosContacto.nombre' => ['required', 'string', 'max:255'],
-            'datosContacto.celular' => ['nullable', 'string', 'max:30'],
+            'datosContacto.celular' => ['required', 'string', 'regex:/^[0-9]{7,8}$/'],
             'datosContacto.correo' => ['required', 'email', 'max:255'],
             'datosTecnicos' => ['required', 'array'],
             'datosTecnicos.urlNotificacion' => [
                 'required',
+                'string',
                 'url',
-                'starts_with:https://',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! $this->urlNotificacionEsPublica($value)) {
+                        $fail('La URL debe usar HTTPS y un dominio publico, sin IP, nombres internos ni credenciales.');
+                    }
+                },
             ],
-            'datosTecnicos.token' => ['nullable', 'string', 'max:1000'],
+            'datosTecnicos.token' => ['required', 'string', 'max:1000'],
             'cuentas' => ['required', 'array', 'min:1'],
             'cuentas.*.eif' => ['required', 'string', 'max:50'],
             'cuentas.*.eifCuenta' => ['required', 'string', 'max:100'],
@@ -81,7 +88,7 @@ class OpenBcbEntidadController extends Controller
 
             // Si OpenBCB rechaza la solicitud, no modifica las credenciales guardadas.
             if (!data_get($respuesta, 'finalizado', false)) {
-                return response()->json($respuesta, 422);
+                return response()->json($respuesta);
             }
 
             // Obtiene de la respuesta los datos de la entidad y sus credenciales nuevas.
@@ -100,29 +107,76 @@ class OpenBcbEntidadController extends Controller
             }
 
             // Guarda las credenciales nuevas, el motivo y el usuario que realizó el cambio.
-            OpenBcbCredencial::updateOrCreate(
+            OpenbcbCredencial::updateOrCreate(
                 ['id_entidad' => (string) $datos['idEntidad']],
                 [
                     'token_credencial' => $datos['token'],
                     'key_id' => $datos['keyId'],
                     'shared_secret' => $datos['sharedSecret'],
+                    'token_notificacion' => $entrada['datosTecnicos']['token'],
                     'motivo_actualizacion' => $motivo,
                     'actualizado_por' => $solicitud->user()?->getAuthIdentifier(),
                     'ultima_actualizacion' => now(),
                 ]
             );
 
-            // Devuelve una confirmación sin exponer las credenciales en la pantalla.
-            return response()->json(['finalizado' => true,'mensaje' => 'Actualización aceptada y credenciales guardadas.',
-                'datos' => [
-                    'idEntidad' => $datos['idEntidad'],
-                ],
-            ]);
+            // Conserva la respuesta de OpenBCB sin exponer credenciales nuevas.
+            unset($datos['token'], $datos['keyId'], $datos['sharedSecret']);
+            $respuesta['datos'] = $datos;
+
+            return response()->json($respuesta);
         } 
+        catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
+        }
         catch (Throwable $error) {
             report($error);
             return response()->json(['finalizado' => false,'mensaje' => 'No se pudo completar la actualización de la entidad.',], 502);
         }
+    }
+
+    // Comprueba que la URL de notificacion use HTTPS y un dominio publico.
+    private function urlNotificacionEsPublica(mixed $url): bool
+    {
+        if (! is_string($url) || $url === '') {
+            return false;
+        }
+
+        $partesUrl = parse_url($url);
+
+        if (! is_array($partesUrl) || strtolower($partesUrl['scheme'] ?? '') !== 'https') {
+            return false;
+        }
+
+        if (isset($partesUrl['user']) || isset($partesUrl['pass'])) {
+            return false;
+        }
+
+        $dominio = strtolower(rtrim(trim($partesUrl['host'] ?? '', '[]'), '.'));
+
+        if (
+            $dominio === ''
+            || filter_var($dominio, FILTER_VALIDATE_IP) !== false
+            || ! str_contains($dominio, '.')
+            || filter_var($dominio, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
+        ) {
+            return false;
+        }
+
+        if ($dominio === 'localhost' || str_ends_with($dominio, '.localhost')) {
+            return false;
+        }
+
+        foreach (['.local', '.internal', '.svc', '.cluster.local'] as $sufijoInterno) {
+            if (str_ends_with($dominio, $sufijoInterno)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
 

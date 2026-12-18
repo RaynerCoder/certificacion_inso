@@ -409,6 +409,13 @@
                                         Guardar revisión</button>
                                 @endif
 
+                                @if ($puedeFinalizarTramite)
+                                    <button type="button" class="tramite-btn tramite-btn-finish" data-open-finalization-modal>
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        Finalizar trámite
+                                    </button>
+                                @endif
+
                                 @if ($certificado->estado !== 'OBSERVADO' && $puedeNotificarCorreccion)
                                     <button type="button" class="tramite-btn tramite-btn-notify"
                                         data-open-correction-recipient-modal>
@@ -886,23 +893,8 @@
 
         {{-- El revisor finaliza solo cuando el seguimiento ya registró APROBADO. --}}
         @if ($puedeFinalizarTramite)
-            <div class="tramite-card">
-                <div class="tramite-card-body">
-                    <div class="review-workbench-footer">
-                        <div>
-                            <strong>Requisitos aprobados</strong>
-                            <p>El certificado está APROBADO. Registre la descripción final para cerrar el trámite.</p>
-                        </div>
-                        <button type="button" class="tramite-btn tramite-btn-finish" data-open-finalization-modal>
-                            <i class="fa-solid fa-circle-check"></i>
-                            Finalizar trámite
-                        </button>
-                    </div>
-                </div>
-            </div>
-
             <form id="form-finalizar-tramite"
-                action="{{ route('seguimientos_finalizar_tramite', $seguimientoAprobadoActual) }}"
+                action="{{ route('seguimientos_finalizar_tramite', $seguimientoTecnicoActual) }}"
                 method="POST" data-prevent-double-submit data-loading-button="Finalizando...">
                 @csrf
                 @if ($tramiteRequiereHabilitarTramitador)

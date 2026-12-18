@@ -25,12 +25,12 @@
             const busqueda = document.getElementById('buscarCuenta');
             const filasPorPagina = document.getElementById('filasPorPagina');
             const etiquetasColumnas = {
-                eif: 'EIF',
-                eifCuenta: 'Referencia EIF',
-                cta: 'CTA de OpenBCB',
-                ciNitTitular: 'CI / NIT',
-                nombreTitular: 'Titular',
-                estado: 'Estado',
+                eif: 'eif',
+                eifCuenta: 'eifCuenta',
+                cta: 'cta',
+                ciNitTitular: 'ciNitTitular',
+                nombreTitular: 'nombreTitular',
+                estado: 'estado',
                 acciones: 'Acción',
             };
 
@@ -252,7 +252,10 @@
                         await window.Swal.fire({
                             icon: 'success',
                             title: 'Cuenta creada',
-                            text: `${respuesta.mensaje || 'La cuenta se creó correctamente.'} CTA asignada: ${cuentaDevuelta.cta}.`,
+                            text: [
+                                respuesta.mensaje,
+                                cuentaDevuelta.cta ? `CTA asignada: ${cuentaDevuelta.cta}.` : '',
+                            ].filter(Boolean).join(' '),
                             confirmButtonText: 'Aceptar',
                         });
                     }
@@ -381,7 +384,7 @@
                         await window.Swal.fire({
                             icon: 'success',
                             title: 'Cuenta actualizada',
-                            text: respuesta.mensaje || 'OpenBCB acepto los cambios.',
+                            text: respuesta.mensaje || '',
                             confirmButtonText: 'Aceptar',
                         });
                     }
@@ -598,7 +601,7 @@
                     }
 
                     botonGuardarActualizacion.textContent = 'Actualización registrada';
-                    estadoActualizacion.textContent = `${respuesta.mensaje || 'Actualización aceptada.'} OpenBCB generó credenciales nuevas; actualiza el archivo .env antes de realizar otras operaciones.`;
+                    estadoActualizacion.textContent = respuesta.mensaje || '';
                     cerrarConfirmacionActualizacion();
                     cerrarEditorActualizacion();
                 } catch (error) {
@@ -694,8 +697,8 @@
                 botonMostrar.className = 'openbcb-eye';
                 botonMostrar.dataset.revelar = dato.id;
                 botonMostrar.dataset.etiqueta = campo === 'eifCuenta'
-                    ? 'referencia EIF'
-                    : 'cuenta de OpenBCB';
+                    ? 'eifCuenta'
+                    : 'cta';
                 botonMostrar.hidden = !dato.dataset.valor;
 
                 const icono = document.createElement('i');

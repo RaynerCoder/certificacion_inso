@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\OpenBcbHttpException;
 use App\Models\OpenBcbCuentaActualizacion;
 use App\Services\OpenBcbService;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,7 @@ class OpenBcbCuentaController extends Controller
             $respuesta = $openBcbService->crearCuenta($datos);
 
             if (! data_get($respuesta, 'finalizado', false)) {
-                return response()->json($respuesta, 422);
+                return response()->json($respuesta);
             }
 
             $cuentaCreada = data_get($respuesta, 'datos', []);
@@ -38,11 +39,12 @@ class OpenBcbCuentaController extends Controller
                 ], 502);
             }
 
-            return response()->json([
-                'finalizado' => true,
-                'mensaje' => data_get($respuesta, 'mensaje', 'Cuenta creada correctamente.'),
-                'datos' => $cuentaCreada,
-            ]);
+            return response()->json($respuesta);
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
         } catch (Throwable $error) {
             report($error);
 
@@ -83,7 +85,7 @@ class OpenBcbCuentaController extends Controller
             $respuesta = $openBcbService->actualizarCuenta($cta, $datosValidados);
 
             if (! data_get($respuesta, 'finalizado', false)) {
-                return response()->json($respuesta, 422);
+                return response()->json($respuesta);
             }
 
             $datosCuenta = data_get($respuesta, 'datos', []);
@@ -105,11 +107,12 @@ class OpenBcbCuentaController extends Controller
                 'fecha_actualizacion' => now(),
             ]);
 
-            return response()->json([
-                'finalizado' => true,
-                'mensaje' => 'La cuenta se actualizo y el motivo quedo registrado.',
-                'datos' => $datosCuenta,
-            ]);
+            return response()->json($respuesta);
+        } catch (OpenBcbHttpException $error) {
+            return response()->json(
+                $error->respuestaOpenBcb,
+                $error->httpStatus
+            );
         } catch (Throwable $error) {
             report($error);
 
