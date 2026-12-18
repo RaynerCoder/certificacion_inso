@@ -115,14 +115,14 @@
             <div class="openbcb-card-heading">
                 <div>
                     <h2 id="tituloEdicionEntidad" class="openbcb-card-title">Actualizar entidad</h2>
-                    <p class="openbcb-heading-description">Edita los datos que se enviarán a OpenBCB.</p>
+                    <p id="descripcionActualizacionEntidad" class="openbcb-heading-description">Edita los datos que se enviarán a OpenBCB.</p>
                 </div>
                 <button id="cerrarActualizarEntidad" type="button" class="openbcb-close" aria-label="Cerrar actualización">
                     <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
             </div>
 
-            <div class="openbcb-update-content">
+            <div id="formularioActualizacionEntidad" class="openbcb-update-content">
                 <div class="openbcb-update-warning" role="note">
                     <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                     <p><strong>Atención:</strong> solo puedes actualizar la entidad asociada a las credenciales actuales.
@@ -141,7 +141,7 @@
                         </label>
                         <label class="openbcb-field">
                             <span>Calle</span>
-                            <input id="actualizarCalle" type="text" placeholder="Calle registrada">
+                            <input id="actualizarCalle" type="text" placeholder="Calle registrada" required>
                         </label>
                         <label class="openbcb-field">
                             <span>Número</span>
@@ -155,30 +155,38 @@
                     <div class="openbcb-form-grid">
                         <label class="openbcb-field">
                             <span>Nombre de contacto</span>
-                            <input id="actualizarNombreContacto" type="text" placeholder="Nombre completo">
+                            <input id="actualizarNombreContacto" type="text" placeholder="Nombre completo" required>
                         </label>
                         <label class="openbcb-field">
                             <span>Celular de contacto</span>
-                            <input id="actualizarCelular" type="text" placeholder="Celular">
+                            <input id="actualizarCelular" type="tel" inputmode="numeric" pattern="[0-9]{7,8}"
+                                title="Ingresa 7 u 8 dígitos." placeholder="Celular" required>
                         </label>
                         <label class="openbcb-field">
                             <span>Correo de contacto</span>
-                            <input id="actualizarCorreo" type="email" placeholder="correo@dominio.com">
+                            <input id="actualizarCorreo" type="email" placeholder="correo@dominio.com" required>
                         </label>
                     </div>
                 </section>
 
                 <section class="openbcb-update-section">
                     <h3 class="openbcb-section-title">Configuración de notificaciones</h3>
-                    <div class="openbcb-form-grid">
-                        <label class="openbcb-field">
+                    <div class="openbcb-form-grid openbcb-notification-grid">
+                        <label class="openbcb-field openbcb-notification-url">
                             <span>URL de notificación</span>
-                            <input id="actualizarUrlNotificacion" type="url" placeholder="https://dominio-publico/notificaciones">
+                            <input id="actualizarUrlNotificacion" type="url" placeholder="https://dominio-publico/notificaciones" required>
                             <small>Debe usar HTTPS y estar disponible desde Internet.</small>
                         </label>
                         <label class="openbcb-field">
                             <span>Token de notificación</span>
-                            <input id="actualizarToken" type="password" autocomplete="new-password" placeholder="Token de notificación">
+                            <div class="openbcb-password-field">
+                                <input id="actualizarToken" type="password" autocomplete="new-password" placeholder="Token de notificación" required>
+                                <button id="alternarVisibilidadToken" type="button" class="openbcb-eye openbcb-password-toggle"
+                                    data-alternar-visibilidad="actualizarToken" data-etiqueta="token de notificación"
+                                    aria-label="Ver token de notificación" title="Ver token de notificación">
+                                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                </button>
+                            </div>
                             <small>Se mantiene oculto en pantalla.</small>
                         </label>
                     </div>
@@ -199,6 +207,38 @@
                         type="button" class="openbcb-primary-button">
                         Guardar cambios
                     </button>
+                </div>
+            </div>
+
+            <div id="confirmacionActualizacionEntidad" class="openbcb-update-content openbcb-confirmation-content" hidden>
+                <div class="openbcb-update-warning" role="note">
+                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    <p>Revisa el motivo antes de confirmar. Si OpenBCB acepta el cambio, las credenciales anteriores dejarán de funcionar.</p>
+                </div>
+
+                <div class="openbcb-confirmation-summary">
+                    <span>Motivo de la actualización</span>
+                    <p id="resumenMotivoActualizacion"></p>
+                </div>
+
+                <div id="procesoActualizacionEntidad" class="openbcb-update-progress" role="status" aria-live="polite" hidden>
+                    <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                    <span>Enviando los datos a OpenBCB. Espera a que termine la actualización.</span>
+                </div>
+
+                <div id="estadoConfirmacionActualizacion" class="openbcb-update-result" role="status" aria-live="polite" hidden></div>
+
+                <section id="resultadoOpenBcbActualizacion" class="openbcb-credentials-result" hidden>
+                    <h3>Respuesta de OpenBCB</h3>
+                    <p id="mensajeOpenBcbActualizacion" class="openbcb-credentials-message"></p>
+                    <p class="openbcb-credentials-note">Las credenciales nuevas quedaron cifradas en la base de datos. Para recuperarlas, ejecuta el comando de Tinker en el servidor.</p>
+                </section>
+
+                <div class="openbcb-update-footer openbcb-confirmation-footer">
+                    <button id="volverEdicionEntidad" type="button" class="openbcb-secondary-button">Volver a la edición</button>
+                    <button id="cancelarConfirmacionActualizacion" type="button" class="openbcb-secondary-button">Cancelar</button>
+                    <button id="confirmarEnvioActualizacion" type="button" class="openbcb-primary-button">Confirmar y enviar</button>
+                    <button id="cerrarResultadoActualizacion" type="button" class="openbcb-primary-button" hidden>Cerrar</button>
                 </div>
             </div>
             </section>
@@ -318,48 +358,6 @@
                     </div>
                 </form>
             </section>
-        </div>
-
-        <div id="modalConfirmacionActualizacion"
-            class="fixed inset-0 z-[10000] hidden items-center justify-center bg-slate-900/45 p-4"
-            aria-hidden="true">
-            <div class="w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-2xl" role="dialog"
-                aria-modal="true" aria-labelledby="tituloConfirmacionActualizacion">
-                <div class="flex items-center justify-between border-b border-teal-100 bg-teal-50 px-5 py-4">
-                    <h2 id="tituloConfirmacionActualizacion" class="text-lg font-bold text-slate-800">
-                        Confirmar actualización de entidad
-                    </h2>
-                    <button id="cerrarConfirmacionActualizacion" type="button"
-                        class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-500 transition hover:bg-slate-50"
-                        aria-label="Cerrar modal">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                    </button>
-                </div>
-
-                <div id="contenidoConfirmacionActualizacion" class="space-y-4 px-5 py-5">
-                    <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
-                        <p class="text-xs font-semibold uppercase text-slate-500">Motivo registrado</p>
-                        <p id="resumenMotivoActualizacion" class="mt-1 whitespace-pre-wrap text-sm text-slate-800"></p>
-                    </div>
-                    <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                        Si OpenBCB acepta el cambio, generará credenciales nuevas y las anteriores dejarán de funcionar.
-                    </div>
-                    <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
-                        <button id="volverEdicionEntidad" type="button"
-                            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Volver a la edición
-                        </button>
-                        <button id="cancelarConfirmacionActualizacion" type="button"
-                            class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Cancelar
-                        </button>
-                        <button id="confirmarEnvioActualizacion" type="button"
-                            class="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-700">
-                            Confirmar y enviar
-                        </button>
-                    </div>
-                </div>
-            </div>
         </div>
 
         <section class="space-y-2">

@@ -120,11 +120,13 @@ class OpenBcbEntidadController extends Controller
                 ]
             );
 
-            // Conserva la respuesta de OpenBCB sin exponer credenciales nuevas.
+            // Quita las credenciales de la respuesta del navegador; ya quedaron cifradas en la base.
             unset($datos['token'], $datos['keyId'], $datos['sharedSecret']);
             $respuesta['datos'] = $datos;
 
-            return response()->json($respuesta);
+            return response()
+                ->json($respuesta)
+                ->header('Cache-Control', 'no-store, private');
         } 
         catch (OpenBcbHttpException $error) {
             return response()->json(

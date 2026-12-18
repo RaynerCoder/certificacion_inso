@@ -8,6 +8,18 @@
             const botonGuardarActualizacion = document.getElementById('guardarActualizacionEntidad');
             const estadoActualizacion = document.getElementById('estadoActualizacionEntidad');
             const modalEdicionActualizacion = document.getElementById('modalEdicionActualizacion');
+            const formularioActualizacionEntidad = document.getElementById('formularioActualizacionEntidad');
+            const confirmacionActualizacionEntidad = document.getElementById('confirmacionActualizacionEntidad');
+            const resumenMotivoActualizacion = document.getElementById('resumenMotivoActualizacion');
+            const procesoActualizacionEntidad = document.getElementById('procesoActualizacionEntidad');
+            const estadoConfirmacionActualizacion = document.getElementById('estadoConfirmacionActualizacion');
+            const resultadoOpenBcbActualizacion = document.getElementById('resultadoOpenBcbActualizacion');
+            const botonCerrarActualizacion = document.getElementById('cerrarActualizarEntidad');
+            const descripcionActualizacionEntidad = document.getElementById('descripcionActualizacionEntidad');
+            const botonVolverEdicion = document.getElementById('volverEdicionEntidad');
+            const botonCancelarConfirmacion = document.getElementById('cancelarConfirmacionActualizacion');
+            const botonConfirmarActualizacion = document.getElementById('confirmarEnvioActualizacion');
+            const botonCerrarResultadoActualizacion = document.getElementById('cerrarResultadoActualizacion');
             const modalEditarCuenta = document.getElementById('modalEditarCuenta');
             const modalCrearCuenta = document.getElementById('modalCrearCuenta');
             const formularioEditarCuenta = document.getElementById('formEditarCuenta');
@@ -18,8 +30,6 @@
             const botonCancelarCreacionCuenta = document.getElementById('cancelarCreacionCuenta');
             const estadoEdicionCuenta = document.getElementById('estadoEdicionCuenta');
             const estadoCreacionCuenta = document.getElementById('estadoCreacionCuenta');
-            const modalConfirmacionActualizacion = document.getElementById('modalConfirmacionActualizacion');
-            const tituloConfirmacionActualizacion = document.getElementById('tituloConfirmacionActualizacion');
             const campoMotivoActualizacion = document.getElementById('motivoActualizacionEntidad');
             const tabla = document.getElementById('tablaCuentas');
             const busqueda = document.getElementById('buscarCuenta');
@@ -40,6 +50,7 @@
             let estadoConsultaCuentas = 'pendiente';
             let cuentaEnEdicion = null;
             let creacionCuentaEnCurso = false;
+            let actualizacionEnCurso = false;
             let botonFilaEdicion = null;
             let orden = {
                 campo: 'eif',
@@ -426,6 +437,26 @@
             // Abre el formulario de actualizacion en un modal centrado.
             const abrirEditorActualizacion = () => {
                 campoMotivoActualizacion.value = '';
+                estadoActualizacion.textContent = '';
+                descripcionActualizacionEntidad.textContent = 'Edita los datos que se enviarán a OpenBCB.';
+                formularioActualizacionEntidad.hidden = false;
+                confirmacionActualizacionEntidad.hidden = true;
+                procesoActualizacionEntidad.hidden = true;
+                estadoConfirmacionActualizacion.hidden = true;
+                estadoConfirmacionActualizacion.textContent = '';
+                resultadoOpenBcbActualizacion.hidden = true;
+                botonGuardarActualizacion.disabled = false;
+                botonGuardarActualizacion.textContent = 'Guardar cambios';
+                botonConfirmarActualizacion.disabled = false;
+                botonConfirmarActualizacion.textContent = 'Confirmar y enviar';
+                botonConfirmarActualizacion.hidden = false;
+                botonVolverEdicion.hidden = false;
+                botonCancelarConfirmacion.hidden = false;
+                botonCerrarResultadoActualizacion.hidden = true;
+
+                const campoToken = document.getElementById('actualizarToken');
+                campoToken.type = 'password';
+                actualizarIconoDato(document.getElementById('alternarVisibilidadToken'), false);
                 modalEdicionActualizacion.hidden = false;
                 modalEdicionActualizacion.setAttribute('aria-hidden', 'false');
                 document.body.classList.add('overflow-hidden');
@@ -434,9 +465,17 @@
 
             // Cierra el formulario y devuelve el foco al boton que lo abrio.
             const cerrarEditorActualizacion = () => {
+                if (actualizacionEnCurso) {
+                    return;
+                }
+
                 modalEdicionActualizacion.hidden = true;
                 modalEdicionActualizacion.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('overflow-hidden');
+                formularioActualizacionEntidad.hidden = false;
+                confirmacionActualizacionEntidad.hidden = true;
+                procesoActualizacionEntidad.hidden = true;
+                resultadoOpenBcbActualizacion.hidden = true;
                 if (!botonAbrirActualizacion.hidden) {
                     botonAbrirActualizacion.focus();
                 }
@@ -448,48 +487,65 @@
                 cerrarEditorActualizacion();
             });
 
-            // Valida el motivo y muestra una ultima confirmacion antes del envio.
+            // Comprueba los campos del formulario antes de mostrar el paso de confirmación.
             const abrirConfirmacionActualizacion = () => {
-                if (!campoMotivoActualizacion.reportValidity()) {
+                estadoActualizacion.textContent = '';
+
+                const camposObligatorios = [
+                    'actualizarCalle',
+                    'actualizarNombreContacto',
+                    'actualizarCelular',
+                    'actualizarCorreo',
+                    'actualizarUrlNotificacion',
+                    'actualizarToken',
+                    'motivoActualizacionEntidad',
+                ];
+
+                for (const idCampo of camposObligatorios) {
+                    if (!document.getElementById(idCampo).reportValidity()) {
+                        return;
+                    }
+                }
+
+                const cuentasCompletas = cuentas.length > 0 && cuentas.every(cuenta =>
+                    ['eif', 'eifCuenta', 'ciNitTitular', 'nombreTitular']
+                        .every(campo => String(cuenta[campo] ?? '').trim() !== '')
+                );
+
+                if (!cuentasCompletas) {
+                    estadoActualizacion.textContent = 'Consulta una entidad con sus cuentas completas antes de actualizar.';
                     return;
                 }
 
-                document.getElementById('resumenMotivoActualizacion').textContent = campoMotivoActualizacion.value.trim();
-                tituloConfirmacionActualizacion.textContent = 'Confirmar actualización de entidad';
-                modalConfirmacionActualizacion.classList.remove('hidden');
-                modalConfirmacionActualizacion.classList.add('flex');
-                modalConfirmacionActualizacion.setAttribute('aria-hidden', 'false');
-                document.getElementById('confirmarEnvioActualizacion').focus();
+                resumenMotivoActualizacion.textContent = campoMotivoActualizacion.value.trim();
+                descripcionActualizacionEntidad.textContent = 'Confirma el envío de los datos a OpenBCB.';
+                procesoActualizacionEntidad.hidden = true;
+                estadoConfirmacionActualizacion.hidden = true;
+                estadoConfirmacionActualizacion.textContent = '';
+                resultadoOpenBcbActualizacion.hidden = true;
+                botonConfirmarActualizacion.hidden = false;
+                botonVolverEdicion.hidden = false;
+                botonCancelarConfirmacion.hidden = false;
+                botonCerrarResultadoActualizacion.hidden = true;
+                formularioActualizacionEntidad.hidden = true;
+                confirmacionActualizacionEntidad.hidden = false;
+                botonConfirmarActualizacion.focus();
             };
 
-            // Cierra la confirmacion y devuelve el foco al boton de guardar.
-            const cerrarConfirmacionActualizacion = () => {
-                modalConfirmacionActualizacion.classList.add('hidden');
-                modalConfirmacionActualizacion.classList.remove('flex');
-                modalConfirmacionActualizacion.setAttribute('aria-hidden', 'true');
-                botonGuardarActualizacion.focus();
-            };
-
-            // Abre la confirmacion despues de validar el motivo escrito en el formulario.
+            // Muestra la confirmación dentro del mismo modal del formulario.
             botonGuardarActualizacion.addEventListener('click', abrirConfirmacionActualizacion);
-            document.getElementById('cerrarConfirmacionActualizacion').addEventListener('click', cerrarConfirmacionActualizacion);
-            document.getElementById('cancelarConfirmacionActualizacion').addEventListener('click', cerrarConfirmacionActualizacion);
+            botonCerrarActualizacion.addEventListener('click', cerrarEditorActualizacion);
+            botonCerrarResultadoActualizacion.addEventListener('click', cerrarEditorActualizacion);
+            botonCancelarConfirmacion.addEventListener('click', cerrarEditorActualizacion);
 
-            // Cierra la confirmacion si se presiona fuera de su cuadro.
-            modalConfirmacionActualizacion.addEventListener('click', evento => {
-                if (evento.target === modalConfirmacionActualizacion) {
-                    cerrarConfirmacionActualizacion();
-                }
-            });
-
-            // Cierra el formulario si se presiona fuera y no hay otro modal abierto.
+            // Cierra el modal si se pulsa fuera, salvo mientras OpenBCB procesa el cambio.
             modalEdicionActualizacion.addEventListener('click', evento => {
-                if (evento.target === modalEdicionActualizacion && modalConfirmacionActualizacion.classList.contains('hidden')) {
+                if (evento.target === modalEdicionActualizacion && !actualizacionEnCurso) {
                     cerrarEditorActualizacion();
                 }
             });
 
-            // Cierra primero la confirmacion y luego el formulario al presionar Escape.
+            // Impide cerrar el modal durante el envío para no interrumpir la espera de respuesta.
             document.addEventListener('keydown', evento => {
                 if (evento.key !== 'Escape') {
                     return;
@@ -499,29 +555,36 @@
                     cerrarModalCrearCuenta();
                 } else if (!modalEditarCuenta.hidden && !botonGuardarCuenta.disabled) {
                     cerrarModalEditarCuenta();
-                } else if (botonGuardarActualizacion.disabled) {
+                } else if (actualizacionEnCurso) {
                     return;
-                } else if (!modalConfirmacionActualizacion.classList.contains('hidden')) {
-                    cerrarConfirmacionActualizacion();
                 } else if (!modalEdicionActualizacion.hidden) {
                     cerrarEditorActualizacion();
                 }
             });
 
             // Regresa al formulario para corregir los datos o el motivo.
-            document.getElementById('volverEdicionEntidad').addEventListener('click', () => {
-                cerrarConfirmacionActualizacion();
+            botonVolverEdicion.addEventListener('click', () => {
+                if (!estadoConfirmacionActualizacion.hidden) {
+                    estadoActualizacion.textContent = estadoConfirmacionActualizacion.textContent;
+                }
+                descripcionActualizacionEntidad.textContent = 'Edita los datos que se enviarán a OpenBCB.';
+                confirmacionActualizacionEntidad.hidden = true;
+                formularioActualizacionEntidad.hidden = false;
                 campoMotivoActualizacion.focus();
             });
 
-            // Envia una sola vez la actualizacion confirmada y evita repetir un resultado incierto.
-            document.getElementById('confirmarEnvioActualizacion').addEventListener('click', async evento => {
-                const botonConfirmar = evento.currentTarget;
+            // Envía una sola vez el PUT después de validar y confirmar los datos.
+            botonConfirmarActualizacion.addEventListener('click', async () => {
+                if (actualizacionEnCurso) {
+                    return;
+                }
+
                 const tokenCsrf = document.querySelector('meta[name="csrf-token"]')?.content;
 
                 if (!tokenCsrf) {
-                    estadoActualizacion.textContent = 'No se encontro el token de seguridad de la pagina. Recarga la vista e intenta nuevamente.';
-                    cerrarConfirmacionActualizacion();
+                    estadoConfirmacionActualizacion.textContent = 'No se encontró el token de seguridad de la página. Recárgala antes de enviar.';
+                    estadoConfirmacionActualizacion.className = 'openbcb-update-result is-error';
+                    estadoConfirmacionActualizacion.hidden = false;
                     return;
                 }
 
@@ -552,10 +615,16 @@
                     cuentas: cuentasSolicitud,
                 };
 
+                actualizacionEnCurso = true;
                 botonGuardarActualizacion.disabled = true;
-                botonConfirmar.disabled = true;
-                botonConfirmar.textContent = 'Enviando...';
-                estadoActualizacion.textContent = 'Enviando la actualización a OpenBCB.';
+                botonConfirmarActualizacion.disabled = true;
+                botonVolverEdicion.disabled = true;
+                botonCancelarConfirmacion.disabled = true;
+                botonCerrarActualizacion.disabled = true;
+                procesoActualizacionEntidad.hidden = false;
+                estadoConfirmacionActualizacion.hidden = true;
+                resultadoOpenBcbActualizacion.hidden = true;
+                descripcionActualizacionEntidad.textContent = 'Esperando la respuesta de OpenBCB.';
 
                 try {
                     const respuestaHttp = await fetch(botonGuardarActualizacion.dataset.url, {
@@ -572,7 +641,7 @@
                     const tipoContenido = respuestaHttp.headers.get('content-type') || '';
 
                     if (!tipoContenido.includes('application/json')) {
-                        throw new Error(`El servidor devolvió una respuesta inesperada (HTTP ${respuestaHttp.status}). Verifica OpenBCB antes de reenviar.`);
+                        throw new Error(`La respuesta HTTP ${respuestaHttp.status} no confirmó el resultado. Consulta la entidad antes de volver a enviar.`);
                     }
 
                     const respuesta = await respuestaHttp.json();
@@ -586,32 +655,59 @@
                             .filter(Boolean)
                             .join(' ');
 
-                        estadoActualizacion.textContent = detalle || `No se aceptó la actualización (HTTP ${respuestaHttp.status}).`;
+                        const mensajeError = detalle || `OpenBCB no confirmó la actualización (HTTP ${respuestaHttp.status}).`;
+                        estadoConfirmacionActualizacion.textContent = mensajeError;
+                        estadoConfirmacionActualizacion.className = 'openbcb-update-result is-error';
+                        estadoConfirmacionActualizacion.hidden = false;
+                        procesoActualizacionEntidad.hidden = true;
+                        descripcionActualizacionEntidad.textContent = 'OpenBCB no confirmó la actualización.';
 
-                        // Una respuesta 4xx permite corregir los datos y volver a enviar.
+                        // Una respuesta de rechazo deja volver a corregir; un fallo del servidor no se reenvía a ciegas.
                         if (respuestaHttp.status < 500) {
                             botonGuardarActualizacion.disabled = false;
                             botonGuardarActualizacion.textContent = 'Guardar cambios';
+                            botonConfirmarActualizacion.hidden = true;
+                            botonVolverEdicion.hidden = false;
+                            botonCancelarConfirmacion.hidden = false;
                         } else {
-                            botonGuardarActualizacion.textContent = 'Verificar antes de reenviar';
+                            botonVolverEdicion.hidden = true;
+                            botonCancelarConfirmacion.hidden = true;
+                            botonConfirmarActualizacion.hidden = true;
+                            botonCerrarResultadoActualizacion.hidden = false;
                         }
 
-                        cerrarConfirmacionActualizacion();
                         return;
                     }
 
-                    botonGuardarActualizacion.textContent = 'Actualización registrada';
-                    estadoActualizacion.textContent = respuesta.mensaje || '';
-                    cerrarConfirmacionActualizacion();
-                    cerrarEditorActualizacion();
+                    document.getElementById('mensajeOpenBcbActualizacion').textContent = respuesta.mensaje || '';
+
+                    procesoActualizacionEntidad.hidden = true;
+                    estadoConfirmacionActualizacion.textContent = 'OpenBCB respondió finalizado: true. Las credenciales nuevas quedaron guardadas en el sistema.';
+                    estadoConfirmacionActualizacion.className = 'openbcb-update-result is-success';
+                    estadoConfirmacionActualizacion.hidden = false;
+                    resultadoOpenBcbActualizacion.hidden = false;
+                    descripcionActualizacionEntidad.textContent = 'Actualización confirmada por OpenBCB.';
+                    botonVolverEdicion.hidden = true;
+                    botonCancelarConfirmacion.hidden = true;
+                    botonConfirmarActualizacion.hidden = true;
+                    botonCerrarResultadoActualizacion.hidden = false;
                 } catch (error) {
-                    // Una falla de conexion no confirma si OpenBCB recibio el PUT; se bloquea el reenvio.
-                    botonGuardarActualizacion.textContent = 'Verificar antes de reenviar';
-                    estadoActualizacion.textContent = error.message || 'No se pudo confirmar el resultado. Verifica OpenBCB antes de reenviar.';
-                    cerrarConfirmacionActualizacion();
+                    // Un fallo de conexión puede ocurrir después de que OpenBCB haya aplicado el cambio.
+                    procesoActualizacionEntidad.hidden = true;
+                    estadoConfirmacionActualizacion.textContent = error.message || 'No se pudo confirmar el resultado. Consulta la entidad antes de volver a enviar.';
+                    estadoConfirmacionActualizacion.className = 'openbcb-update-result is-error';
+                    estadoConfirmacionActualizacion.hidden = false;
+                    descripcionActualizacionEntidad.textContent = 'No se pudo confirmar el resultado.';
+                    botonVolverEdicion.hidden = true;
+                    botonCancelarConfirmacion.hidden = true;
+                    botonConfirmarActualizacion.hidden = true;
+                    botonCerrarResultadoActualizacion.hidden = false;
                 } finally {
-                    botonConfirmar.disabled = false;
-                    botonConfirmar.textContent = 'Confirmar y enviar';
+                    actualizacionEnCurso = false;
+                    botonConfirmarActualizacion.disabled = false;
+                    botonVolverEdicion.disabled = false;
+                    botonCancelarConfirmacion.disabled = false;
+                    botonCerrarActualizacion.disabled = false;
                 }
             });
 
@@ -655,6 +751,17 @@
 
             // Atiende los controles con icono de ojo para ver u ocultar datos sensibles.
             document.addEventListener('click', (evento) => {
+                const botonAlternarVisibilidad = evento.target.closest('[data-alternar-visibilidad]');
+
+                if (botonAlternarVisibilidad) {
+                    const campo = document.getElementById(botonAlternarVisibilidad.dataset.alternarVisibilidad);
+                    const mostrar = campo.type === 'password';
+
+                    campo.type = mostrar ? 'text' : 'password';
+                    actualizarIconoDato(botonAlternarVisibilidad, mostrar);
+                    return;
+                }
+
                 const botonMostrar = evento.target.closest('[data-revelar]');
 
                 if (!botonMostrar) {

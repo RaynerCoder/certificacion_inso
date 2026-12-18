@@ -56,8 +56,7 @@
 
     #modalEdicionActualizacion .openbcb-card-title,
     #modalEditarCuenta .openbcb-card-title,
-    #modalCrearCuenta .openbcb-card-title,
-    #modalConfirmacionActualizacion #tituloConfirmacionActualizacion {
+    #modalCrearCuenta .openbcb-card-title {
         font-size: 18px !important;
         line-height: 1.35;
     }
@@ -144,6 +143,124 @@
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px 14px;
+    }
+
+    .openbcb-notification-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .openbcb-notification-url {
+        grid-column: 1 / -1;
+    }
+
+    #formularioActualizacionEntidad[hidden],
+    #confirmacionActualizacionEntidad[hidden],
+    #procesoActualizacionEntidad[hidden],
+    #estadoConfirmacionActualizacion[hidden],
+    #resultadoOpenBcbActualizacion[hidden],
+    #cerrarResultadoActualizacion[hidden],
+    .openbcb-confirmation-footer button[hidden] {
+        display: none !important;
+    }
+
+    #confirmacionActualizacionEntidad:not([hidden]) {
+        width: min(760px, 100%);
+        align-self: center;
+    }
+
+    .openbcb-confirmation-summary,
+    .openbcb-update-result,
+    .openbcb-update-progress {
+        border: 1px solid #dbe4ee;
+        border-radius: 8px;
+        background: #f8fafc;
+        padding: 11px 13px;
+        color: #334155;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+
+    .openbcb-confirmation-summary span {
+        color: #64748b;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .openbcb-confirmation-summary p {
+        margin: 4px 0 0;
+        white-space: pre-wrap;
+    }
+
+    .openbcb-update-progress {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-color: #99f6e4;
+        background: #f0fdfa;
+        color: #115e59;
+    }
+
+    .openbcb-update-result.is-success {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #166534;
+    }
+
+    .openbcb-update-result.is-error {
+        border-color: #fca5a5;
+        background: #fef2f2;
+        color: #991b1b;
+    }
+
+    .openbcb-credentials-result {
+        display: grid;
+        gap: 10px;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+    }
+
+    .openbcb-credentials-result h3 {
+        margin: 0;
+        color: #172033;
+        font-size: 14px;
+    }
+
+    .openbcb-credentials-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
+    }
+
+    .openbcb-credentials-note,
+    .openbcb-credentials-message {
+        margin: 0;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+
+    .openbcb-confirmation-footer {
+        justify-content: flex-end;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+    }
+
+    .openbcb-password-field {
+        position: relative;
+        width: 100%;
+    }
+
+    .openbcb-password-field input {
+        padding-right: 38px;
+    }
+
+    .openbcb-password-toggle {
+        position: absolute;
+        top: 50%;
+        right: 5px;
+        transform: translateY(-50%);
     }
 
     .openbcb-field {
@@ -880,6 +997,10 @@
         }
 
         .openbcb-form-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .openbcb-credentials-grid {
             grid-template-columns: minmax(0, 1fr);
         }
 
