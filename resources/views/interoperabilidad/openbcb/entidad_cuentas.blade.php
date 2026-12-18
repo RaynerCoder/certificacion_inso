@@ -225,27 +225,27 @@
 
                     <div class="openbcb-form-grid openbcb-account-form-grid">
                         <label class="openbcb-field">
-                            <span>CTA de OpenBCB</span>
+                            <span>cta</span>
                             <input id="editarCuentaCta" type="text" readonly>
                         </label>
                         <label class="openbcb-field">
-                            <span>EIF</span>
+                            <span>eif</span>
                             <input id="editarCuentaEif" type="text" maxlength="50">
                         </label>
                         <label class="openbcb-field">
-                            <span>Referencia EIF</span>
+                            <span>eifCuenta</span>
                             <input id="editarCuentaReferencia" type="text" maxlength="100">
                         </label>
                         <label class="openbcb-field">
-                            <span>CI / NIT del titular</span>
+                            <span>ciNitTitular</span>
                             <input id="editarCuentaCiNit" type="text" maxlength="30">
                         </label>
                         <label class="openbcb-field">
-                            <span>Nombre del titular</span>
+                            <span>nombreTitular</span>
                             <input id="editarCuentaTitular" type="text" maxlength="255">
                         </label>
                         <label class="openbcb-field">
-                            <span>Estado</span>
+                            <span>estado</span>
                             <select id="editarCuentaEstado" required>
                                 <option value="ACTIVO">Activo</option>
                                 <option value="INACTIVO">Inactivo</option>
@@ -287,23 +287,23 @@
                 </div>
 
                 <form id="formCrearCuenta" class="openbcb-update-content">
-                    <p class="openbcb-account-note">OpenBCB asignará la CTA al crear la cuenta y la mostrará en la tabla si la operación se completa.</p>
+                    <p class="openbcb-account-note">OpenBCB devolverá la cta asignada al crear la cuenta y la mostrará en la tabla si la operación se completa.</p>
 
                     <div class="openbcb-form-grid openbcb-account-form-grid">
                         <label class="openbcb-field">
-                            <span>EIF</span>
+                            <span>eif</span>
                             <input id="crearCuentaEif" type="text" maxlength="50" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>Referencia EIF</span>
+                            <span>eifCuenta</span>
                             <input id="crearCuentaReferencia" type="text" maxlength="100" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>CI / NIT del titular</span>
+                            <span>ciNitTitular</span>
                             <input id="crearCuentaCiNit" type="text" maxlength="30" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>Nombre del titular</span>
+                            <span>nombreTitular</span>
                             <input id="crearCuentaTitular" type="text" maxlength="255" required>
                         </label>
                     </div>
