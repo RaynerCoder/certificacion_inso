@@ -225,27 +225,27 @@
 
                     <div class="openbcb-form-grid openbcb-account-form-grid">
                         <label class="openbcb-field">
-                            <span>cta</span>
+                            <span>CTA de OpenBCB</span>
                             <input id="editarCuentaCta" type="text" readonly>
                         </label>
                         <label class="openbcb-field">
-                            <span>eif</span>
+                            <span>EIF</span>
                             <input id="editarCuentaEif" type="text" maxlength="50">
                         </label>
                         <label class="openbcb-field">
-                            <span>eifCuenta</span>
+                            <span>Cuenta de la EIF</span>
                             <input id="editarCuentaReferencia" type="text" maxlength="100">
                         </label>
                         <label class="openbcb-field">
-                            <span>ciNitTitular</span>
+                            <span>CI/NIT del titular</span>
                             <input id="editarCuentaCiNit" type="text" maxlength="30">
                         </label>
                         <label class="openbcb-field">
-                            <span>nombreTitular</span>
+                            <span>Nombre del titular</span>
                             <input id="editarCuentaTitular" type="text" maxlength="255">
                         </label>
                         <label class="openbcb-field">
-                            <span>estado</span>
+                            <span>Estado</span>
                             <select id="editarCuentaEstado" required>
                                 <option value="ACTIVO">Activo</option>
                                 <option value="INACTIVO">Inactivo</option>
@@ -291,19 +291,19 @@
 
                     <div class="openbcb-form-grid openbcb-account-form-grid">
                         <label class="openbcb-field">
-                            <span>eif</span>
+                            <span>EIF</span>
                             <input id="crearCuentaEif" type="text" maxlength="50" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>eifCuenta</span>
+                            <span>Cuenta de la EIF</span>
                             <input id="crearCuentaReferencia" type="text" maxlength="100" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>ciNitTitular</span>
+                            <span>CI/NIT del titular</span>
                             <input id="crearCuentaCiNit" type="text" maxlength="30" required>
                         </label>
                         <label class="openbcb-field">
-                            <span>nombreTitular</span>
+                            <span>Nombre del titular</span>
                             <input id="crearCuentaTitular" type="text" maxlength="255" required>
                         </label>
                     </div>
@@ -373,12 +373,12 @@
                         <details class="openbcb-columns">
                             <summary>Columnas</summary>
                             <div class="openbcb-columns-menu">
-                                <label><input type="checkbox" data-columna="eif" checked> eif</label>
-                                <label><input type="checkbox" data-columna="eifCuenta" checked> eifCuenta</label>
-                                <label><input type="checkbox" data-columna="cta" checked> cta</label>
-                                <label><input type="checkbox" data-columna="ciNitTitular" checked> ciNitTitular</label>
-                                <label><input type="checkbox" data-columna="nombreTitular" checked> nombreTitular</label>
-                                <label><input type="checkbox" data-columna="estado" checked> estado</label>
+                                <label><input type="checkbox" data-columna="eif" checked> EIF</label>
+                                <label><input type="checkbox" data-columna="eifCuenta" checked> Cuenta de la EIF</label>
+                                <label><input type="checkbox" data-columna="cta" checked> CTA de OpenBCB</label>
+                                <label><input type="checkbox" data-columna="ciNitTitular" checked> CI/NIT del titular</label>
+                                <label><input type="checkbox" data-columna="nombreTitular" checked> Nombre del titular</label>
+                                <label><input type="checkbox" data-columna="estado" checked> Estado</label>
                                 <label><input type="checkbox" data-columna="acciones" checked> Acción</label>
                             </div>
                         </details>
@@ -396,13 +396,13 @@
                     <table class="openbcb-table">
                         <thead>
                             <tr>
-                                <th data-col="eif"><button type="button" data-ordenar="eif">eif ↕</button></th>
-                                <th data-col="eifCuenta"><button type="button" data-ordenar="eifCuenta">eifCuenta ↕</button></th>
-                                <th data-col="cta"><button type="button" data-ordenar="cta">cta ↕</button>
+                                <th data-col="eif"><button type="button" data-ordenar="eif">EIF ↕</button></th>
+                                <th data-col="eifCuenta"><button type="button" data-ordenar="eifCuenta">Cuenta de la EIF ↕</button></th>
+                                <th data-col="cta"><button type="button" data-ordenar="cta">CTA de OpenBCB ↕</button>
                                 </th>
-                                <th data-col="ciNitTitular"><button type="button" data-ordenar="ciNitTitular">ciNitTitular ↕</button></th>
-                                <th data-col="nombreTitular"><button type="button" data-ordenar="nombreTitular">nombreTitular ↕</button></th>
-                                <th data-col="estado"><button type="button" data-ordenar="estado">estado ↕</button>
+                                <th data-col="ciNitTitular"><button type="button" data-ordenar="ciNitTitular">CI/NIT del titular ↕</button></th>
+                                <th data-col="nombreTitular"><button type="button" data-ordenar="nombreTitular">Nombre del titular ↕</button></th>
+                                <th data-col="estado"><button type="button" data-ordenar="estado">Estado ↕</button>
                                 </th>
                                 <th data-col="acciones">Acción</th>
                             </tr>

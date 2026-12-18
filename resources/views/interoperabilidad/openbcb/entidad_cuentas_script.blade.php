@@ -25,12 +25,12 @@
             const busqueda = document.getElementById('buscarCuenta');
             const filasPorPagina = document.getElementById('filasPorPagina');
             const etiquetasColumnas = {
-                eif: 'eif',
-                eifCuenta: 'eifCuenta',
-                cta: 'cta',
-                ciNitTitular: 'ciNitTitular',
-                nombreTitular: 'nombreTitular',
-                estado: 'estado',
+                eif: 'EIF',
+                eifCuenta: 'Cuenta de la EIF',
+                cta: 'CTA de OpenBCB',
+                ciNitTitular: 'CI/NIT del titular',
+                nombreTitular: 'Nombre del titular',
+                estado: 'Estado',
                 acciones: 'Acción',
             };
 
@@ -697,8 +697,8 @@
                 botonMostrar.className = 'openbcb-eye';
                 botonMostrar.dataset.revelar = dato.id;
                 botonMostrar.dataset.etiqueta = campo === 'eifCuenta'
-                    ? 'eifCuenta'
-                    : 'cta';
+                    ? 'cuenta de la EIF'
+                    : 'CTA de OpenBCB';
                 botonMostrar.hidden = !dato.dataset.valor;
 
                 const icono = document.createElement('i');
