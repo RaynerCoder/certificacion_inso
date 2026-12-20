@@ -132,6 +132,8 @@
                         usa Editar en su fila.</p>
                 </div>
 
+                <p class="text-xs text-slate-500">Completa solo los datos que quieras enviar. Los campos vacíos se omiten del PUT.</p>
+
                 <section class="openbcb-update-section">
                     <h3 class="openbcb-section-title">Datos de la entidad</h3>
                     <div class="openbcb-form-grid">
@@ -141,7 +143,7 @@
                         </label>
                         <label class="openbcb-field">
                             <span>Calle</span>
-                            <input id="actualizarCalle" type="text" placeholder="Calle registrada" required>
+                            <input id="actualizarCalle" type="text" placeholder="Calle registrada">
                         </label>
                         <label class="openbcb-field">
                             <span>Número</span>
@@ -155,16 +157,16 @@
                     <div class="openbcb-form-grid">
                         <label class="openbcb-field">
                             <span>Nombre de contacto</span>
-                            <input id="actualizarNombreContacto" type="text" placeholder="Nombre completo" required>
+                            <input id="actualizarNombreContacto" type="text" placeholder="Nombre completo">
                         </label>
                         <label class="openbcb-field">
                             <span>Celular de contacto</span>
                             <input id="actualizarCelular" type="tel" inputmode="numeric" pattern="[0-9]{7,8}"
-                                title="Ingresa 7 u 8 dígitos." placeholder="Celular" required>
+                                title="Ingresa 7 u 8 dígitos si registras un celular." placeholder="Celular">
                         </label>
                         <label class="openbcb-field">
                             <span>Correo de contacto</span>
-                            <input id="actualizarCorreo" type="email" placeholder="correo@dominio.com" required>
+                            <input id="actualizarCorreo" type="email" placeholder="correo@dominio.com">
                         </label>
                     </div>
                 </section>
@@ -174,20 +176,20 @@
                     <div class="openbcb-form-grid openbcb-notification-grid">
                         <label class="openbcb-field openbcb-notification-url">
                             <span>URL de notificación</span>
-                            <input id="actualizarUrlNotificacion" type="url" placeholder="https://dominio-publico/notificaciones" required>
-                            <small>Debe usar HTTPS y estar disponible desde Internet.</small>
+                            <input id="actualizarUrlNotificacion" type="url" placeholder="https://dominio-publico/notificaciones">
+                            <small>Si la registras, debe usar HTTPS y estar disponible desde Internet.</small>
                         </label>
                         <label class="openbcb-field">
                             <span>Token de notificación</span>
                             <div class="openbcb-password-field">
-                                <input id="actualizarToken" type="password" autocomplete="new-password" placeholder="Token de notificación" required>
+                                <input id="actualizarToken" type="password" autocomplete="new-password" placeholder="Token de notificación">
                                 <button id="alternarVisibilidadToken" type="button" class="openbcb-eye openbcb-password-toggle"
                                     data-alternar-visibilidad="actualizarToken" data-etiqueta="token de notificación"
                                     aria-label="Ver token de notificación" title="Ver token de notificación">
                                     <i class="fa-solid fa-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
-                            <small>Se mantiene oculto en pantalla.</small>
+                            <small>Opcional. Si lo registras, se mantiene oculto en pantalla.</small>
                         </label>
                     </div>
                 </section>
@@ -231,7 +233,13 @@
                 <section id="resultadoOpenBcbActualizacion" class="openbcb-credentials-result" hidden>
                     <h3>Respuesta de OpenBCB</h3>
                     <p id="mensajeOpenBcbActualizacion" class="openbcb-credentials-message"></p>
-                    <p class="openbcb-credentials-note">Las credenciales nuevas quedaron cifradas en la base de datos. Para recuperarlas, ejecuta el comando de Tinker en el servidor.</p>
+                    <div class="openbcb-response-toolbar">
+                        <span>JSON devuelto por OpenBCB</span>
+                        <button id="copiarRespuestaOpenBcb" type="button" class="openbcb-secondary-button">Copiar JSON</button>
+                    </div>
+                    <pre id="jsonRespuestaOpenBcbActualizacion" class="openbcb-response-json" tabindex="0"></pre>
+                    <p class="openbcb-credentials-note">El JSON contiene las credenciales de la entidad. Guárdalas en un lugar seguro.</p>
+                    <p id="rutaArchivoRespuestaOpenBcb" class="openbcb-credentials-note" hidden></p>
                 </section>
 
                 <div class="openbcb-update-footer openbcb-confirmation-footer">

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\PagoOpenBcb;
-use App\Models\OpenbcbCredencial;
 use App\Services\ConfirmarPagoOpenBcbService;
 use App\Services\OpenBcbService;
 use Illuminate\Http\JsonResponse;
@@ -25,13 +24,7 @@ class OpenBcbNotificacionController extends Controller
         OpenBcbService $openBcb
     ): JsonResponse {
         // Comprueba que el aviso tenga el token Bearer configurado.
-        $credencialesEntidad = OpenbcbCredencial::query()
-            ->where('id_entidad', (string) config('services.openbcb.entity_id'))
-            ->first();
-        $tokenEsperado = trim((string) (
-            $credencialesEntidad?->token_notificacion
-            ?: config('services.openbcb.notification.token')
-        ));
+        $tokenEsperado = trim((string) config('services.openbcb.notification.token'));
         $tokenRecibido = trim(
             (string) $solicitud->bearerToken()
         );

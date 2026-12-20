@@ -8,12 +8,16 @@
             const botonGuardarActualizacion = document.getElementById('guardarActualizacionEntidad');
             const estadoActualizacion = document.getElementById('estadoActualizacionEntidad');
             const modalEdicionActualizacion = document.getElementById('modalEdicionActualizacion');
+            const panelActualizarEntidad = document.getElementById('panelActualizarEntidad');
             const formularioActualizacionEntidad = document.getElementById('formularioActualizacionEntidad');
             const confirmacionActualizacionEntidad = document.getElementById('confirmacionActualizacionEntidad');
             const resumenMotivoActualizacion = document.getElementById('resumenMotivoActualizacion');
             const procesoActualizacionEntidad = document.getElementById('procesoActualizacionEntidad');
             const estadoConfirmacionActualizacion = document.getElementById('estadoConfirmacionActualizacion');
             const resultadoOpenBcbActualizacion = document.getElementById('resultadoOpenBcbActualizacion');
+            const mensajeOpenBcbActualizacion = document.getElementById('mensajeOpenBcbActualizacion');
+            const jsonRespuestaOpenBcbActualizacion = document.getElementById('jsonRespuestaOpenBcbActualizacion');
+            const botonCopiarRespuestaOpenBcb = document.getElementById('copiarRespuestaOpenBcb');
             const botonCerrarActualizacion = document.getElementById('cerrarActualizarEntidad');
             const descripcionActualizacionEntidad = document.getElementById('descripcionActualizacionEntidad');
             const botonVolverEdicion = document.getElementById('volverEdicionEntidad');
@@ -439,12 +443,15 @@
                 campoMotivoActualizacion.value = '';
                 estadoActualizacion.textContent = '';
                 descripcionActualizacionEntidad.textContent = 'Edita los datos que se enviarán a OpenBCB.';
+                panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
+                panelActualizarEntidad.classList.remove('openbcb-response-size');
                 formularioActualizacionEntidad.hidden = false;
                 confirmacionActualizacionEntidad.hidden = true;
                 procesoActualizacionEntidad.hidden = true;
                 estadoConfirmacionActualizacion.hidden = true;
                 estadoConfirmacionActualizacion.textContent = '';
                 resultadoOpenBcbActualizacion.hidden = true;
+                jsonRespuestaOpenBcbActualizacion.textContent = '';
                 botonGuardarActualizacion.disabled = false;
                 botonGuardarActualizacion.textContent = 'Guardar cambios';
                 botonConfirmarActualizacion.disabled = false;
@@ -472,10 +479,13 @@
                 modalEdicionActualizacion.hidden = true;
                 modalEdicionActualizacion.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('overflow-hidden');
+                panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
+                panelActualizarEntidad.classList.remove('openbcb-response-size');
                 formularioActualizacionEntidad.hidden = false;
                 confirmacionActualizacionEntidad.hidden = true;
                 procesoActualizacionEntidad.hidden = true;
                 resultadoOpenBcbActualizacion.hidden = true;
+                jsonRespuestaOpenBcbActualizacion.textContent = '';
                 if (!botonAbrirActualizacion.hidden) {
                     botonAbrirActualizacion.focus();
                 }
@@ -491,23 +501,20 @@
             const abrirConfirmacionActualizacion = () => {
                 estadoActualizacion.textContent = '';
 
-                const camposObligatorios = [
-                    'actualizarCalle',
-                    'actualizarNombreContacto',
+                const camposAValidar = [
                     'actualizarCelular',
                     'actualizarCorreo',
                     'actualizarUrlNotificacion',
-                    'actualizarToken',
                     'motivoActualizacionEntidad',
                 ];
 
-                for (const idCampo of camposObligatorios) {
+                for (const idCampo of camposAValidar) {
                     if (!document.getElementById(idCampo).reportValidity()) {
                         return;
                     }
                 }
 
-                const cuentasCompletas = cuentas.length > 0 && cuentas.every(cuenta =>
+                const cuentasCompletas = cuentas.length === 0 || cuentas.every(cuenta =>
                     ['eif', 'eifCuenta', 'ciNitTitular', 'nombreTitular']
                         .every(campo => String(cuenta[campo] ?? '').trim() !== '')
                 );
@@ -517,18 +524,30 @@
                     return;
                 }
 
+                const datosEditables = [
+                    'actualizarCalle', 'actualizarNumero', 'actualizarNombreContacto',
+                    'actualizarCelular', 'actualizarCorreo', 'actualizarUrlNotificacion', 'actualizarToken',
+                ].some(idCampo => document.getElementById(idCampo).value.trim() !== '');
+
+                if (!datosEditables && cuentas.length === 0) {
+                    estadoActualizacion.textContent = 'Completa al menos un dato que quieras enviar a OpenBCB.';
+                    return;
+                }
+
                 resumenMotivoActualizacion.textContent = campoMotivoActualizacion.value.trim();
                 descripcionActualizacionEntidad.textContent = 'Confirma el envío de los datos a OpenBCB.';
                 procesoActualizacionEntidad.hidden = true;
                 estadoConfirmacionActualizacion.hidden = true;
                 estadoConfirmacionActualizacion.textContent = '';
                 resultadoOpenBcbActualizacion.hidden = true;
+                jsonRespuestaOpenBcbActualizacion.textContent = '';
                 botonConfirmarActualizacion.hidden = false;
                 botonVolverEdicion.hidden = false;
                 botonCancelarConfirmacion.hidden = false;
                 botonCerrarResultadoActualizacion.hidden = true;
                 formularioActualizacionEntidad.hidden = true;
                 confirmacionActualizacionEntidad.hidden = false;
+                panelActualizarEntidad.classList.add('openbcb-confirmation-size');
                 botonConfirmarActualizacion.focus();
             };
 
@@ -570,7 +589,36 @@
                 descripcionActualizacionEntidad.textContent = 'Edita los datos que se enviarán a OpenBCB.';
                 confirmacionActualizacionEntidad.hidden = true;
                 formularioActualizacionEntidad.hidden = false;
+                panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
+                panelActualizarEntidad.classList.remove('openbcb-response-size');
                 campoMotivoActualizacion.focus();
+            });
+
+            // Copia el JSON completo de OpenBCB, incluidas las credenciales devueltas.
+            botonCopiarRespuestaOpenBcb.addEventListener('click', async () => {
+                const texto = jsonRespuestaOpenBcbActualizacion.textContent;
+
+                try {
+                    if (navigator.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(texto);
+                    } else {
+                        const auxiliar = document.createElement('textarea');
+                        auxiliar.value = texto;
+                        auxiliar.style.position = 'fixed';
+                        auxiliar.style.opacity = '0';
+                        document.body.appendChild(auxiliar);
+                        auxiliar.select();
+                        document.execCommand('copy');
+                        auxiliar.remove();
+                    }
+
+                    botonCopiarRespuestaOpenBcb.textContent = 'JSON copiado';
+                    window.setTimeout(() => {
+                        botonCopiarRespuestaOpenBcb.textContent = 'Copiar JSON';
+                    }, 1800);
+                } catch (error) {
+                    jsonRespuestaOpenBcbActualizacion.focus();
+                }
             });
 
             // Envía una sola vez el PUT después de validar y confirmar los datos.
@@ -597,23 +645,37 @@
                     nombreTitular: String(cuenta.nombreTitular ?? '').trim(),
                 }));
 
+                // Solo incluye datos con valor; los campos vacíos no se envían a OpenBCB.
                 const datosSolicitud = {
                     motivo_actualizacion: campoMotivoActualizacion.value.trim(),
-                    direccion: {
-                        calle: valor('actualizarCalle'),
-                        numero: valor('actualizarNumero') || null,
-                    },
-                    datosContacto: {
-                        nombre: valor('actualizarNombreContacto'),
-                        celular: valor('actualizarCelular') || null,
-                        correo: valor('actualizarCorreo'),
-                    },
-                    datosTecnicos: {
-                        urlNotificacion: valor('actualizarUrlNotificacion'),
-                        token: valor('actualizarToken') || null,
-                    },
-                    cuentas: cuentasSolicitud,
                 };
+                const direccion = {
+                    calle: valor('actualizarCalle'),
+                    numero: valor('actualizarNumero'),
+                };
+                const datosContacto = {
+                    nombre: valor('actualizarNombreContacto'),
+                    celular: valor('actualizarCelular'),
+                    correo: valor('actualizarCorreo'),
+                };
+                const datosTecnicos = {
+                    urlNotificacion: valor('actualizarUrlNotificacion'),
+                    token: valor('actualizarToken'),
+                };
+
+                for (const [nombreGrupo, campos] of Object.entries({ direccion, datosContacto, datosTecnicos })) {
+                    const camposConValor = Object.fromEntries(
+                        Object.entries(campos).filter(([, contenido]) => contenido !== '')
+                    );
+
+                    if (Object.keys(camposConValor).length > 0) {
+                        datosSolicitud[nombreGrupo] = camposConValor;
+                    }
+                }
+
+                if (cuentasSolicitud.length > 0) {
+                    datosSolicitud.cuentas = cuentasSolicitud;
+                }
 
                 actualizacionEnCurso = true;
                 botonGuardarActualizacion.disabled = true;
@@ -624,6 +686,7 @@
                 procesoActualizacionEntidad.hidden = false;
                 estadoConfirmacionActualizacion.hidden = true;
                 resultadoOpenBcbActualizacion.hidden = true;
+                document.getElementById('rutaArchivoRespuestaOpenBcb').hidden = true;
                 descripcionActualizacionEntidad.textContent = 'Esperando la respuesta de OpenBCB.';
 
                 try {
@@ -645,6 +708,24 @@
                     }
 
                     const respuesta = await respuestaHttp.json();
+                    const archivoRespuesta = respuestaHttp.headers.get('X-OpenBCB-Response-Archive');
+                    const respuestaArchivada = respuestaHttp.headers.get('X-OpenBCB-Response-Archived') === 'true';
+                    const respuestaVinoDeOpenBcb =
+                        respuestaHttp.headers.get('X-OpenBCB-Response-Received') === 'true'
+                        || respuesta?.finalizado === true;
+
+                    if (respuestaVinoDeOpenBcb) {
+                        mensajeOpenBcbActualizacion.textContent = respuesta?.mensaje || '';
+                        jsonRespuestaOpenBcbActualizacion.textContent = JSON.stringify(respuesta, null, 2);
+                        const rutaArchivoRespuesta = document.getElementById('rutaArchivoRespuestaOpenBcb');
+                        rutaArchivoRespuesta.textContent = respuestaArchivada && archivoRespuesta
+                            ? `Copia cifrada guardada en el servidor: storage/app/private/${archivoRespuesta}`
+                            : 'No se pudo guardar la copia cifrada en el servidor. Copia el JSON de esta ventana antes de cerrarla.';
+                        rutaArchivoRespuesta.hidden = false;
+                        resultadoOpenBcbActualizacion.hidden = false;
+                        panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
+                        panelActualizarEntidad.classList.add('openbcb-response-size');
+                    }
 
                     if (!respuestaHttp.ok || !respuesta.finalizado) {
                         const erroresOpenBcb = Array.isArray(respuesta.errores)
@@ -655,12 +736,18 @@
                             .filter(Boolean)
                             .join(' ');
 
-                        const mensajeError = detalle || `OpenBCB no confirmó la actualización (HTTP ${respuestaHttp.status}).`;
+                        const guardadoLocalFallido =
+                            respuestaHttp.headers.get('X-OpenBCB-Credential-Storage') === 'failed';
+                        const mensajeError = guardadoLocalFallido
+                            ? 'OpenBCB devolvió esta respuesta, pero el sistema no pudo guardarla en la base de datos. Copia el JSON y no repitas el PUT.'
+                            : detalle || `OpenBCB no confirmó la actualización (HTTP ${respuestaHttp.status}).`;
                         estadoConfirmacionActualizacion.textContent = mensajeError;
                         estadoConfirmacionActualizacion.className = 'openbcb-update-result is-error';
                         estadoConfirmacionActualizacion.hidden = false;
                         procesoActualizacionEntidad.hidden = true;
-                        descripcionActualizacionEntidad.textContent = 'OpenBCB no confirmó la actualización.';
+                        descripcionActualizacionEntidad.textContent = guardadoLocalFallido
+                            ? 'OpenBCB respondió; falló el guardado local.'
+                            : 'OpenBCB no confirmó la actualización.';
 
                         // Una respuesta de rechazo deja volver a corregir; un fallo del servidor no se reenvía a ciegas.
                         if (respuestaHttp.status < 500) {
@@ -679,10 +766,10 @@
                         return;
                     }
 
-                    document.getElementById('mensajeOpenBcbActualizacion').textContent = respuesta.mensaje || '';
-
                     procesoActualizacionEntidad.hidden = true;
-                    estadoConfirmacionActualizacion.textContent = 'OpenBCB respondió finalizado: true. Las credenciales nuevas quedaron guardadas en el sistema.';
+                    estadoConfirmacionActualizacion.textContent = respuestaArchivada && archivoRespuesta
+                        ? `OpenBCB respondió finalizado: true. Las credenciales cifradas quedaron en la base de datos y la respuesta cifrada en storage/app/private/${archivoRespuesta}.`
+                        : 'OpenBCB respondió finalizado: true y las credenciales quedaron en la base de datos, pero no se pudo crear la copia cifrada de la respuesta en el servidor.';
                     estadoConfirmacionActualizacion.className = 'openbcb-update-result is-success';
                     estadoConfirmacionActualizacion.hidden = false;
                     resultadoOpenBcbActualizacion.hidden = false;

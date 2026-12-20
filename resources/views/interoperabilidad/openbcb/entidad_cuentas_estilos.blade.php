@@ -164,8 +164,16 @@
     }
 
     #confirmacionActualizacionEntidad:not([hidden]) {
-        width: min(760px, 100%);
-        align-self: center;
+        width: 100%;
+        align-self: stretch;
+    }
+
+    #panelActualizarEntidad.openbcb-confirmation-size {
+        width: min(680px, 96vw);
+    }
+
+    #panelActualizarEntidad.openbcb-response-size {
+        width: min(900px, 96vw);
     }
 
     .openbcb-confirmation-summary,
@@ -241,10 +249,44 @@
         overflow-wrap: anywhere;
     }
 
+    .openbcb-response-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .openbcb-response-json {
+        max-height: min(42vh, 420px);
+        overflow: auto;
+        margin: 0;
+        border: 1px solid #dbe4ee;
+        border-radius: 8px;
+        background: #f8fafc;
+        padding: 12px;
+        color: #172033;
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+
     .openbcb-confirmation-footer {
         justify-content: flex-end;
+        flex-wrap: wrap;
         border-top: 1px solid #e2e8f0;
         padding-top: 12px;
+    }
+
+    #confirmacionActualizacionEntidad .openbcb-confirmation-footer {
+        align-items: center;
+        justify-content: flex-end;
+        flex-direction: row;
     }
 
     .openbcb-password-field {
@@ -1117,6 +1159,27 @@
         }
 
         .openbcb-modal-dialog .openbcb-update-footer span {
+            width: 100%;
+        }
+
+        #panelActualizarEntidad.openbcb-confirmation-size {
+            width: 100%;
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+        }
+
+        #panelActualizarEntidad.openbcb-response-size {
+            width: 100%;
+            max-height: calc(100vh - 16px);
+            max-height: calc(100dvh - 16px);
+        }
+
+        #confirmacionActualizacionEntidad .openbcb-confirmation-footer {
+            align-items: stretch;
+            flex-direction: column-reverse;
+        }
+
+        #confirmacionActualizacionEntidad .openbcb-confirmation-footer button {
             width: 100%;
         }
     }

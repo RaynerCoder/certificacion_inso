@@ -8,7 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Omite la creacion si la tabla ya existe en una base configurada manualmente.
         if (Schema::hasTable('openbcb_credenciales')) {
             return;
         }
@@ -17,7 +16,6 @@ return new class extends Migration
             $table->id();
             $table->string('id_entidad', 50)->unique();
             $table->text('token_credencial');
-            $table->text('token_notificacion')->nullable();
             $table->text('key_id');
             $table->text('shared_secret');
             $table->text('motivo_actualizacion');
