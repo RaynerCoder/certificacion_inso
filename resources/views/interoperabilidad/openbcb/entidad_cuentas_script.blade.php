@@ -11,7 +11,6 @@
             const panelActualizarEntidad = document.getElementById('panelActualizarEntidad');
             const formularioActualizacionEntidad = document.getElementById('formularioActualizacionEntidad');
             const confirmacionActualizacionEntidad = document.getElementById('confirmacionActualizacionEntidad');
-            const resumenMotivoActualizacion = document.getElementById('resumenMotivoActualizacion');
             const procesoActualizacionEntidad = document.getElementById('procesoActualizacionEntidad');
             const estadoConfirmacionActualizacion = document.getElementById('estadoConfirmacionActualizacion');
             const resultadoOpenBcbActualizacion = document.getElementById('resultadoOpenBcbActualizacion');
@@ -534,8 +533,7 @@
                     return;
                 }
 
-                resumenMotivoActualizacion.textContent = campoMotivoActualizacion.value.trim();
-                descripcionActualizacionEntidad.textContent = 'Confirma el envío de los datos a OpenBCB.';
+                descripcionActualizacionEntidad.textContent = 'Confirma si deseas enviar los cambios a OpenBCB.';
                 procesoActualizacionEntidad.hidden = true;
                 estadoConfirmacionActualizacion.hidden = true;
                 estadoConfirmacionActualizacion.textContent = '';

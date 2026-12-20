@@ -213,14 +213,9 @@
             </div>
 
             <div id="confirmacionActualizacionEntidad" class="openbcb-update-content openbcb-confirmation-content" hidden>
-                <div class="openbcb-update-warning" role="note">
-                    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                    <p>Revisa el motivo antes de confirmar. Si OpenBCB acepta el cambio, las credenciales anteriores dejarán de funcionar.</p>
-                </div>
-
-                <div class="openbcb-confirmation-summary">
-                    <span>Motivo de la actualización</span>
-                    <p id="resumenMotivoActualizacion"></p>
+                <div class="openbcb-update-info" role="note">
+                    <p class="openbcb-confirmation-question">¿Estás seguro de realizar estos cambios?</p>
+                    <p>Si OpenBCB los acepta, devolverá nuevas credenciales y las actuales dejarán de funcionar.</p>
                 </div>
 
                 <div id="procesoActualizacionEntidad" class="openbcb-update-progress" role="status" aria-live="polite" hidden>

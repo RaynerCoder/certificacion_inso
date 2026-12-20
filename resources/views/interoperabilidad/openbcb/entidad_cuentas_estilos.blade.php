@@ -176,7 +176,7 @@
         width: min(900px, 96vw);
     }
 
-    .openbcb-confirmation-summary,
+    .openbcb-update-info,
     .openbcb-update-result,
     .openbcb-update-progress {
         border: 1px solid #dbe4ee;
@@ -188,16 +188,21 @@
         line-height: 1.5;
     }
 
-    .openbcb-confirmation-summary span {
-        color: #64748b;
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
+    .openbcb-update-info {
+        display: grid;
+        gap: 5px;
+        border-color: #cce9e3;
+        background: #f0fdfa;
+        color: #245b54;
     }
 
-    .openbcb-confirmation-summary p {
-        margin: 4px 0 0;
-        white-space: pre-wrap;
+    .openbcb-update-info p {
+        margin: 0;
+    }
+
+    .openbcb-update-info .openbcb-confirmation-question {
+        color: #173f3a;
+        font-weight: 700;
     }
 
     .openbcb-update-progress {
