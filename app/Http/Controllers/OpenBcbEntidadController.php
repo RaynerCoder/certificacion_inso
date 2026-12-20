@@ -157,18 +157,16 @@ class OpenBcbEntidadController extends Controller
                     ->header('Cache-Control', 'no-store, private');
             }
 
-            // Guarda las credenciales nuevas, el motivo y el usuario que realizó el cambio.
-            OpenbcbCredencial::updateOrCreate(
-                ['id_entidad' => (string) $datos['idEntidad']],
-                [
-                    'token_credencial' => $datos['token'],
-                    'key_id' => $datos['keyId'],
-                    'shared_secret' => $datos['sharedSecret'],
-                    'motivo_actualizacion' => $motivo,
-                    'actualizado_por' => $solicitud->user()?->getAuthIdentifier(),
-                    'ultima_actualizacion' => now(),
-                ]
-            );
+            // Conserva una fila histórica nueva por cada actualización aceptada.
+            OpenbcbCredencial::create([
+                'id_entidad' => (string) $datos['idEntidad'],
+                'token_credencial' => $datos['token'],
+                'key_id' => $datos['keyId'],
+                'shared_secret' => $datos['sharedSecret'],
+                'motivo_actualizacion' => $motivo,
+                'actualizado_por' => $solicitud->user()?->getAuthIdentifier(),
+                'ultima_actualizacion' => now(),
+            ]);
 
             return response()
                 ->json($respuesta)

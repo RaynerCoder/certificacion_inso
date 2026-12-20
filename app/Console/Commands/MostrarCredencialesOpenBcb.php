@@ -10,7 +10,7 @@ class MostrarCredencialesOpenBcb extends Command
 {
     protected $signature = 'bcb:mostrar-credenciales';
 
-    protected $description = 'Muestra en consola las credenciales OpenBCB guardadas';
+    protected $description = 'Muestra las credenciales OpenBCB más recientes guardadas para la entidad';
 
     public function handle(): int
     {

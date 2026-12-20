@@ -14,7 +14,7 @@ return new class extends Migration
 
         Schema::create('openbcb_credenciales', function (Blueprint $table) {
             $table->id();
-            $table->string('id_entidad', 50)->unique();
+            $table->string('id_entidad', 50)->index();
             $table->text('token_credencial');
             $table->text('key_id');
             $table->text('shared_secret');
