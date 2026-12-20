@@ -8,10 +8,6 @@ use Illuminate\Http\Request;
 
 use App\Services\OpenBcbService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
 use App\Models\OpenbcbCredencial;
@@ -129,23 +125,14 @@ class OpenBcbEntidadController extends Controller
             ], 422);
         }
 
-        $archivoRespuesta = null;
-
         try {
             // Envía el PUT firmado con las credenciales actuales de .env.
             $respuesta = $openBcbService->actualizarEntidad($entrada);
-            $archivoRespuesta = $this->archivarRespuestaOpenBcbEntidad(
-                (string) config('services.openbcb.entity_id'),
-                $respuesta,
-                200
-            );
 
             // Si OpenBCB rechaza la solicitud, no modifica las credenciales guardadas.
             if (!data_get($respuesta, 'finalizado', false)) {
                 return response()->json($respuesta)
                     ->header('X-OpenBCB-Response-Received', 'true')
-                    ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                    ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                     ->header('Cache-Control', 'no-store, private');
             }
 
@@ -157,8 +144,6 @@ class OpenBcbEntidadController extends Controller
                 if (blank(data_get($datos, $campo))) {
                     return response()->json($respuesta, 502)
                         ->header('X-OpenBCB-Response-Received', 'true')
-                        ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                        ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                         ->header('X-OpenBCB-Credential-Storage', 'failed')
                         ->header('Cache-Control', 'no-store, private');
                 }
@@ -168,8 +153,6 @@ class OpenBcbEntidadController extends Controller
             if ((string) $datos['idEntidad'] !== (string) config('services.openbcb.entity_id')) {
                 return response()->json($respuesta, 502)
                     ->header('X-OpenBCB-Response-Received', 'true')
-                    ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                    ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                     ->header('X-OpenBCB-Credential-Storage', 'failed')
                     ->header('Cache-Control', 'no-store, private');
             }
@@ -190,24 +173,14 @@ class OpenBcbEntidadController extends Controller
             return response()
                 ->json($respuesta)
                 ->header('X-OpenBCB-Response-Received', 'true')
-                ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                 ->header('Cache-Control', 'no-store, private');
         } 
         catch (OpenBcbHttpException $error) {
-            $archivoRespuesta = $this->archivarRespuestaOpenBcbEntidad(
-                (string) config('services.openbcb.entity_id'),
-                $error->respuestaOpenBcb,
-                $error->httpStatus
-            );
-
             return response()->json(
                 $error->respuestaOpenBcb,
                 $error->httpStatus
             )
                 ->header('X-OpenBCB-Response-Received', 'true')
-                ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                 ->header('Cache-Control', 'no-store, private');
         }
         catch (Throwable $error) {
@@ -218,50 +191,11 @@ class OpenBcbEntidadController extends Controller
             if (isset($respuesta) && data_get($respuesta, 'finalizado', false)) {
                 return response()->json($respuesta, 500)
                     ->header('X-OpenBCB-Response-Received', 'true')
-                    ->header('X-OpenBCB-Response-Archived', $archivoRespuesta ? 'true' : 'false')
-                    ->header('X-OpenBCB-Response-Archive', $archivoRespuesta ?? '')
                     ->header('X-OpenBCB-Credential-Storage', 'failed')
                     ->header('Cache-Control', 'no-store, private');
             }
 
             return response()->json(['finalizado' => false,'mensaje' => 'No se pudo completar la actualización de la entidad.',], 502);
-        }
-    }
-
-    // Guarda el cuerpo exacto de OpenBCB cifrado en el almacenamiento privado del servidor.
-    private function archivarRespuestaOpenBcbEntidad(string $idEntidad, mixed $respuesta, int $httpStatus): ?string
-    {
-        try {
-            $idEntidadSeguro = preg_replace('/[^A-Za-z0-9_-]/', '_', $idEntidad) ?: 'entidad';
-            $directorio = 'openbcb/respuestas-entidad/'.$idEntidadSeguro;
-            $nombreArchivo = now()->format('Ymd_His_u')
-                .'_http'.$httpStatus.'_'.Str::uuid().'.json.enc';
-            $contenido = is_string($respuesta)
-                ? $respuesta
-                : json_encode(
-                    $respuesta,
-                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR
-                );
-
-            $ruta = $directorio.'/'.$nombreArchivo;
-            $guardado = Storage::disk('local')->put(
-                $ruta,
-                Crypt::encryptString($contenido),
-                ['visibility' => 'private']
-            );
-
-            if (! $guardado) {
-                Log::error('No se pudo archivar la respuesta de actualización de entidad OpenBCB.', [
-                    'id_entidad' => $idEntidadSeguro,
-                    'http_status' => $httpStatus,
-                ]);
-            }
-
-            return $guardado ? $ruta : null;
-        } catch (Throwable $error) {
-            report($error);
-
-            return null;
         }
     }
 
