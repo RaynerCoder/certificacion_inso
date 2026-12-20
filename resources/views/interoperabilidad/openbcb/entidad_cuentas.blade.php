@@ -226,15 +226,11 @@
                 <div id="estadoConfirmacionActualizacion" class="openbcb-update-result" role="status" aria-live="polite" hidden></div>
 
                 <section id="resultadoOpenBcbActualizacion" class="openbcb-credentials-result" hidden>
-                    <h3>Respuesta de OpenBCB</h3>
-                    <p id="mensajeOpenBcbActualizacion" class="openbcb-credentials-message"></p>
                     <div class="openbcb-response-toolbar">
                         <span>JSON devuelto por OpenBCB</span>
                         <button id="copiarRespuestaOpenBcb" type="button" class="openbcb-secondary-button">Copiar JSON</button>
                     </div>
                     <pre id="jsonRespuestaOpenBcbActualizacion" class="openbcb-response-json" tabindex="0"></pre>
-                    <p class="openbcb-credentials-note">El JSON contiene las credenciales de la entidad. Guárdalas en un lugar seguro.</p>
-                    <p id="rutaArchivoRespuestaOpenBcb" class="openbcb-credentials-note" hidden></p>
                 </section>
 
                 <div class="openbcb-update-footer openbcb-confirmation-footer">

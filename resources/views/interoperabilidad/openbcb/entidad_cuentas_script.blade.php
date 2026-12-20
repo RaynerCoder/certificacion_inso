@@ -14,7 +14,6 @@
             const procesoActualizacionEntidad = document.getElementById('procesoActualizacionEntidad');
             const estadoConfirmacionActualizacion = document.getElementById('estadoConfirmacionActualizacion');
             const resultadoOpenBcbActualizacion = document.getElementById('resultadoOpenBcbActualizacion');
-            const mensajeOpenBcbActualizacion = document.getElementById('mensajeOpenBcbActualizacion');
             const jsonRespuestaOpenBcbActualizacion = document.getElementById('jsonRespuestaOpenBcbActualizacion');
             const botonCopiarRespuestaOpenBcb = document.getElementById('copiarRespuestaOpenBcb');
             const botonCerrarActualizacion = document.getElementById('cerrarActualizarEntidad');
@@ -441,6 +440,7 @@
             const abrirEditorActualizacion = () => {
                 campoMotivoActualizacion.value = '';
                 estadoActualizacion.textContent = '';
+                descripcionActualizacionEntidad.hidden = false;
                 descripcionActualizacionEntidad.textContent = 'Edita los datos que se enviarán a OpenBCB.';
                 panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
                 panelActualizarEntidad.classList.remove('openbcb-response-size');
@@ -695,7 +695,6 @@
                 procesoActualizacionEntidad.hidden = false;
                 estadoConfirmacionActualizacion.hidden = true;
                 resultadoOpenBcbActualizacion.hidden = true;
-                document.getElementById('rutaArchivoRespuestaOpenBcb').hidden = true;
                 descripcionActualizacionEntidad.textContent = 'Esperando la respuesta de OpenBCB.';
 
                 try {
@@ -717,20 +716,12 @@
                     }
 
                     const respuesta = await respuestaHttp.json();
-                    const archivoRespuesta = respuestaHttp.headers.get('X-OpenBCB-Response-Archive');
-                    const respuestaArchivada = respuestaHttp.headers.get('X-OpenBCB-Response-Archived') === 'true';
                     const respuestaVinoDeOpenBcb =
                         respuestaHttp.headers.get('X-OpenBCB-Response-Received') === 'true'
                         || respuesta?.finalizado === true;
 
                     if (respuestaVinoDeOpenBcb) {
-                        mensajeOpenBcbActualizacion.textContent = respuesta?.mensaje || '';
                         jsonRespuestaOpenBcbActualizacion.textContent = JSON.stringify(respuesta, null, 2);
-                        const rutaArchivoRespuesta = document.getElementById('rutaArchivoRespuestaOpenBcb');
-                        rutaArchivoRespuesta.textContent = respuestaArchivada && archivoRespuesta
-                            ? `Copia cifrada guardada en el servidor: storage/app/private/${archivoRespuesta}`
-                            : 'No se pudo guardar la copia cifrada en el servidor. Copia el JSON de esta ventana antes de cerrarla.';
-                        rutaArchivoRespuesta.hidden = false;
                         resultadoOpenBcbActualizacion.hidden = false;
                         panelActualizarEntidad.classList.remove('openbcb-confirmation-size');
                         panelActualizarEntidad.classList.add('openbcb-response-size');
@@ -776,13 +767,11 @@
                     }
 
                     procesoActualizacionEntidad.hidden = true;
-                    estadoConfirmacionActualizacion.textContent = respuestaArchivada && archivoRespuesta
-                        ? `OpenBCB respondió finalizado: true. Las credenciales cifradas quedaron en la base de datos y la respuesta cifrada en storage/app/private/${archivoRespuesta}.`
-                        : 'OpenBCB respondió finalizado: true y las credenciales quedaron en la base de datos, pero no se pudo crear la copia cifrada de la respuesta en el servidor.';
-                    estadoConfirmacionActualizacion.className = 'openbcb-update-result is-success';
-                    estadoConfirmacionActualizacion.hidden = false;
+                    estadoConfirmacionActualizacion.textContent = '';
+                    estadoConfirmacionActualizacion.hidden = true;
                     resultadoOpenBcbActualizacion.hidden = false;
-                    descripcionActualizacionEntidad.textContent = 'Actualización confirmada por OpenBCB.';
+                    descripcionActualizacionEntidad.textContent = '';
+                    descripcionActualizacionEntidad.hidden = true;
                     botonVolverEdicion.hidden = true;
                     botonCancelarConfirmacion.hidden = true;
                     botonConfirmarActualizacion.hidden = true;
