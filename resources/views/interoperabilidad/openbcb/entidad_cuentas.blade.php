@@ -132,7 +132,7 @@
                         usa Editar en su fila.</p>
                 </div>
 
-                <p class="text-xs text-slate-500">Completa solo los datos que quieras enviar. Los campos vacíos se omiten del PUT.</p>
+                <p class="text-xs text-slate-500">OpenBCB requiere el nombre de contacto y una dirección. Completa al menos Calle o Número; los otros campos vacíos se omiten.</p>
 
                 <section class="openbcb-update-section">
                     <h3 class="openbcb-section-title">Datos de la entidad</h3>
@@ -157,7 +157,7 @@
                     <div class="openbcb-form-grid">
                         <label class="openbcb-field">
                             <span>Nombre de contacto</span>
-                            <input id="actualizarNombreContacto" type="text" placeholder="Nombre completo">
+                            <input id="actualizarNombreContacto" type="text" required placeholder="Nombre completo">
                         </label>
                         <label class="openbcb-field">
                             <span>Celular de contacto</span>

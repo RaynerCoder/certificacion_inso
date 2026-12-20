@@ -56,11 +56,26 @@ class OpenBcbEntidadController extends Controller
         // Valida los datos que se enviarán y el motivo que se guardará
         $entrada = $solicitud->validate([
             'motivo_actualizacion' => ['required', 'string', 'max:1000'],
-            'direccion' => ['sometimes', 'array'],
+            'direccion' => [
+                'required',
+                'array',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $tieneDato = is_array($value) && collect(['calle', 'numero'])
+                        ->contains(static fn (string $campo): bool =>
+                            isset($value[$campo])
+                            && is_scalar($value[$campo])
+                            && trim((string) $value[$campo]) !== ''
+                        );
+
+                    if (! $tieneDato) {
+                        $fail('OpenBCB requiere una dirección. Completa Calle o Número.');
+                    }
+                },
+            ],
             'direccion.calle' => ['sometimes', 'nullable', 'string', 'max:255'],
             'direccion.numero' => ['sometimes', 'nullable', 'string', 'max:50'],
-            'datosContacto' => ['sometimes', 'array'],
-            'datosContacto.nombre' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'datosContacto' => ['required', 'array'],
+            'datosContacto.nombre' => ['required', 'string', 'max:255'],
             'datosContacto.celular' => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]{7,8}$/'],
             'datosContacto.correo' => ['sometimes', 'nullable', 'email', 'max:255'],
             'datosTecnicos' => ['sometimes', 'array'],

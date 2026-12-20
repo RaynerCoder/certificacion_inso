@@ -501,6 +501,7 @@
                 estadoActualizacion.textContent = '';
 
                 const camposAValidar = [
+                    'actualizarNombreContacto',
                     'actualizarCelular',
                     'actualizarCorreo',
                     'actualizarUrlNotificacion',
@@ -511,6 +512,16 @@
                     if (!document.getElementById(idCampo).reportValidity()) {
                         return;
                     }
+                }
+
+                const tieneDireccion = ['actualizarCalle', 'actualizarNumero'].some(idCampo =>
+                    document.getElementById(idCampo).value.trim() !== ''
+                );
+
+                if (!tieneDireccion) {
+                    estadoActualizacion.textContent = 'OpenBCB requiere una dirección. Completa Calle o Número.';
+                    document.getElementById('actualizarCalle').focus();
+                    return;
                 }
 
                 const cuentasCompletas = cuentas.length === 0 || cuentas.every(cuenta =>
