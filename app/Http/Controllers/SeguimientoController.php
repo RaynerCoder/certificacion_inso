@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Area;
 use App\Models\Certificado;
+use App\Models\CatalogoMedida;
 use App\Models\DependenciaRequisito;
 use App\Models\EvidenciaRequisito;
 use App\Models\Funcionario;
 use App\Models\NotificacionTramite;
 use App\Models\ObservacionRequisito;
 use App\Models\Persona;
+use App\Models\Producto;
 use App\Models\RequisitoCertificado;
 use App\Models\RequisitoTipoCertificado;
 use App\Models\Responsable;
@@ -25,6 +27,7 @@ use App\Services\ImportadorTramitesLote;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +37,8 @@ use App\Models\Pago;
 
 class SeguimientoController extends Controller
 {
+    private const CODIGO_EVIDENCIA_FORMULARIO_DESPACHO = 'FORMULARIO_DESPACHO_ADUANERO';
+
     private const TOKENS_INICIO_TRAMITE = 'tokens_inicio_tramite';
 
     private const LONGITUD_MAXIMA_EVIDENCIA_TEXTO = 50;
@@ -226,6 +231,14 @@ class SeguimientoController extends Controller
         try {
             DB::beginTransaction();
 
+            // Las unidades creadas desde el formulario de despacho se guardan dentro
+            // de esta misma transacción junto con la solicitud y sus requisitos.
+            $formulariosDespacho = $this->prepararRespuestas(
+                $solicitud,
+                $asignacionesRequisitos,
+                (int) $datos['form_id_persona_beneficiario']
+            );
+
             // 4. Definir el estado inicial y, cuando corresponda, el funcionario receptor.
             $estadoInicial = $tramiteRequierePago ? 'POR_PAGAR' : 'EN_REVISION';
             [$areaDestino, $usuarioDestino] = $this->obtenerDestinoInicialDelTramite(
@@ -247,7 +260,8 @@ class SeguimientoController extends Controller
                 $asignacionesRequisitos,
                 $this->posicionesDeArchivosPorRequisitoConfigurado($solicitud),
                 $solicitud->file('documentos_requisitos', []),
-                $this->valoresTextoPorRequisitoConfigurado($solicitud)
+                $this->valoresTextoPorRequisitoConfigurado($solicitud),
+                $formulariosDespacho
             );
 
             if ($tramiteRequierePago) {
@@ -1474,12 +1488,32 @@ class SeguimientoController extends Controller
                 ->values()
                 ->all();
 
+            $formulariosDespacho = [];
+            foreach ($requisitosObservados as $requisitoCertificado) {
+                $evidencia = $this->evidenciaPrincipalDelRequisito($requisitoCertificado);
+                if (mb_strtoupper((string) $evidencia?->tipoEvidencia?->codigo) !== self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO) {
+                    continue;
+                }
+
+                $formulariosDespacho[$requisitoCertificado->id] = $this->prepararCorreccion(
+                    (string) ($evidencia?->valor ?? ''),
+                    (array) $request->input("formularios_despacho_correccion.{$requisitoCertificado->id}.lineas", []),
+                    (int) $requisitoCertificado->id
+                );
+            }
+
             $tecnicoDestinoId = $soloGuardar ? null : $this->revisorDestinoCorreccion(
                 $certificado, $seguimiento, $requisitosObservados
             )->id;
 
             if (! $soloGuardar) {
-                $this->validarCorreccionesAntesDeDevolver($certificado, $requisitosObservados, $archivos, $textos);
+                $this->validarCorreccionesAntesDeDevolver(
+                    $certificado,
+                    $requisitosObservados,
+                    $archivos,
+                    $textos,
+                    $formulariosDespacho
+                );
             }
 
             foreach ($requisitosObservados as $requisitoCertificado) {
@@ -1513,6 +1547,18 @@ class SeguimientoController extends Controller
                         $requisitoCertificado,
                         $tipoEvidencia?->id ? (int) $tipoEvidencia->id : null,
                         $textoCorreccion,
+                        true
+                    );
+                }
+
+                if (
+                    $codigoEvidencia === self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO
+                    && isset($formulariosDespacho[$requisitoCertificado->id])
+                ) {
+                    $this->guardarValorEvidenciaRequisito(
+                        $requisitoCertificado,
+                        $tipoEvidencia?->id ? (int) $tipoEvidencia->id : null,
+                        $formulariosDespacho[$requisitoCertificado->id],
                         true
                     );
                 }
@@ -1703,37 +1749,22 @@ class SeguimientoController extends Controller
             ];
         });
 
-        $requisitosPorTipoCertificado = $tiposCertificados->mapWithKeys(function ($tipo) {
-            return [
-                $tipo->id => $tipo->tipoCertificadoRequisitos
-                    ->where('estado', 'ACTIVO')
-                    ->map(function ($asignacion) {
-                        // Datos que necesita la vista para mostrar el requisito completo.
-                        $certificadosRequeridos = $asignacion->dependenciasRequisitos
-                            ->where('estado', 'ACTIVO')
-                            ->map(fn (DependenciaRequisito $dependencia) => [
-                                'id_tipo_certificado' => $dependencia->id_tipo_certificado_requerido,
-                                'nombre' => $dependencia->tipoCertificadoRequerido?->nombre ?? 'Certificado no encontrado',
-                            ])
-                            ->values();
-
-                        return [
-                            'id_requisito_tipo_certificado' => $asignacion->id,
-                            'id_requisito' => $asignacion->id_requisito,
-                            'descripcion' => $asignacion->requisito?->descripcion ?? 'Requisito no encontrado',
-                            'id_tipo_evidencia' => $asignacion->id_tipo_evidencia,
-                            'tipo_evidencia_codigo' => $asignacion->tipoEvidencia?->codigo ?? 'PDF',
-                            'tipo_evidencia_nombre' => $asignacion->tipoEvidencia?->nombre ?? 'PDF',
-                            'tipo_evidencia_tamanio_maximo_mb' => (int) ($asignacion->tipoEvidencia?->tamanio_maximo_mb ?? 0),
-                            'certificados_requeridos' => $certificadosRequeridos,
-                        ];
-                    })
-                    ->values(),
-            ];
-        });
+        $requisitosPorTipoCertificado = $tiposCertificados->mapWithKeys(fn (TipoCertificado $tipo) => [
+            $tipo->id => $this->requisitosActivosParaTipoCertificado($tipo),
+        ]);
 
         $dependenciasPorTipoCertificado = $this->dependenciasPorTipoCertificado($tiposCertificados);
         $certificadosVigentesPorPersona = $this->certificadosVigentesPorPersona($personasBase->pluck('id')->all());
+        $requiereFormularioDespacho = $tiposCertificados->contains(fn (TipoCertificado $tipo) =>
+            $tipo->tipoCertificadoRequisitos->contains(fn ($asignacion) =>
+                $asignacion->estado === 'ACTIVO'
+                && mb_strtoupper((string) $asignacion->tipoEvidencia?->codigo)
+                    === self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO
+            )
+        );
+        $catalogoFormularioDespacho = $requiereFormularioDespacho
+            ? $this->catalogosParaBeneficiarios($personasBase)
+            : ['productosPorBeneficiario' => [], 'unidadesImportacion' => []];
 
         return array_merge(
             compact(
@@ -1749,8 +1780,45 @@ class SeguimientoController extends Controller
                 'tramitadorBloqueado',
                 'mostrarTramitador'
             ),
+            $catalogoFormularioDespacho,
             ['longitudMaximaEvidenciaTexto' => self::LONGITUD_MAXIMA_EVIDENCIA_TEXTO]
         );
+    }
+
+    // Prepara una estructura común para la carga inicial y la actualización desde el selector.
+    private function requisitosActivosParaTipoCertificado(TipoCertificado $tipoCertificado): array
+    {
+        $tipoCertificado->loadMissing([
+            'tipoCertificadoRequisitos.requisito',
+            'tipoCertificadoRequisitos.tipoEvidencia',
+            'tipoCertificadoRequisitos.dependenciasRequisitos.tipoCertificadoRequerido',
+        ]);
+
+        return $tipoCertificado->tipoCertificadoRequisitos
+            ->where('estado', 'ACTIVO')
+            ->map(function (RequisitoTipoCertificado $asignacion) {
+                $certificadosRequeridos = $asignacion->dependenciasRequisitos
+                    ->where('estado', 'ACTIVO')
+                    ->map(fn (DependenciaRequisito $dependencia) => [
+                        'id_tipo_certificado' => $dependencia->id_tipo_certificado_requerido,
+                        'nombre' => $dependencia->tipoCertificadoRequerido?->nombre ?? 'Certificado no encontrado',
+                    ])
+                    ->values()
+                    ->all();
+
+                return [
+                    'id_requisito_tipo_certificado' => $asignacion->id,
+                    'id_requisito' => $asignacion->id_requisito,
+                    'descripcion' => $asignacion->requisito?->descripcion ?? 'Requisito no encontrado',
+                    'id_tipo_evidencia' => $asignacion->id_tipo_evidencia,
+                    'tipo_evidencia_codigo' => $asignacion->tipoEvidencia?->codigo ?? 'PDF',
+                    'tipo_evidencia_nombre' => $asignacion->tipoEvidencia?->nombre ?? 'PDF',
+                    'tipo_evidencia_tamanio_maximo_mb' => (int) ($asignacion->tipoEvidencia?->tamanio_maximo_mb ?? 0),
+                    'certificados_requeridos' => $certificadosRequeridos,
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     // OPCION DE PERSONA PARA SELECTS DEL INICIO DE TRAMITE
@@ -2526,7 +2594,8 @@ class SeguimientoController extends Controller
         $asignacionesRequisitos,
         array $indicesDocumentos,
         array $documentos,
-        array $valoresTexto
+        array $valoresTexto,
+        array $formulariosDespacho
     ): void {
         $procesados = [];
 
@@ -2580,6 +2649,17 @@ class SeguimientoController extends Controller
                     $requisitoCertificado,
                     $idTipoEvidencia ? (int) $idTipoEvidencia : null,
                     $valorTexto
+                );
+            }
+
+            if (
+                $codigoEvidencia === self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO
+                && isset($formulariosDespacho[$asignacion->id])
+            ) {
+                $this->guardarValorEvidenciaRequisito(
+                    $requisitoCertificado,
+                    $idTipoEvidencia ? (int) $idTipoEvidencia : null,
+                    $formulariosDespacho[$asignacion->id]
                 );
             }
 
@@ -2707,7 +2787,13 @@ class SeguimientoController extends Controller
     }
 
     // Antes de devolver al revisor, verifica que cada tipo de evidencia tenga una correccion posible.
-    private function validarCorreccionesAntesDeDevolver(Certificado $certificado, $requisitosObservados, array $archivos, array $textos): void
+    private function validarCorreccionesAntesDeDevolver(
+        Certificado $certificado,
+        $requisitosObservados,
+        array $archivos,
+        array $textos,
+        array $formulariosDespacho = []
+    ): void
     {
         $errores = [];
         $configuraciones = RequisitoTipoCertificado::with('tipoEvidencia', 'dependenciasRequisitos')
@@ -2735,6 +2821,14 @@ class SeguimientoController extends Controller
                 $errores["textos_correccion.{$requisitoCertificado->id}"] = "Debe registrar el texto corregido para: {$nombreRequisito}.";
             }
 
+            if (
+                $codigo === self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO
+                && ! isset($formulariosDespacho[$requisitoCertificado->id])
+                && ! $yaTieneCorreccionGuardada
+            ) {
+                $errores["requisito_correccion_{$requisitoCertificado->id}"] = "Debe corregir los datos del formulario para: {$nombreRequisito}.";
+            }
+
             if (in_array($codigo, ['PDF', 'IMAGEN'], true) && ! $tieneArchivoNuevo && $yaTieneCorreccionGuardada
                 && ! Storage::disk('local')->exists($evidencia->valor) && ! Storage::disk('public')->exists($evidencia->valor)) {
                 $errores["documentos_correccion.{$requisitoCertificado->id}"] = "Debe adjuntar el archivo corregido para: {$nombreRequisito}. El archivo guardado no está disponible.";
@@ -2757,7 +2851,7 @@ class SeguimientoController extends Controller
             }
 
             // Producto, atención presencial y calificación se completan por personal de INSO.
-            if (! in_array($codigo, ['PDF', 'IMAGEN', 'TEXTO', 'PRODUCTO', 'PAGO', 'CERTIFICADO', 'PRESENCIAL', 'CALIFICACION', 'TRAMITADOR'], true)) {
+            if (! in_array($codigo, ['PDF', 'IMAGEN', 'TEXTO', 'PRODUCTO', 'PAGO', 'CERTIFICADO', 'PRESENCIAL', 'CALIFICACION', 'TRAMITADOR', self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO], true)) {
                 $errores["requisito_correccion_{$requisitoCertificado->id}"] = "No se puede enviar: INSO debe configurar la evidencia de {$nombreRequisito}.";
             }
 
@@ -3119,5 +3213,482 @@ class SeguimientoController extends Controller
         }
 
         return 'Persona #'.$persona->id;
+    }
+
+    // Métodos propios para preparar, validar y mostrar el formulario de despacho.
+    private function catalogosParaBeneficiarios(Collection $personas): array
+    {
+        $idsPersonas = $personas->modelKeys();
+
+        $productos = Producto::query()
+            ->with([
+                'territorio',
+                'fabricante',
+                'ingredientesProductos.ingrediente',
+                'presentaciones.catalogoUnidad',
+                'registros.catalogoUnidad',
+            ])
+            ->whereIn('id_importador_persona', $idsPersonas)
+            ->whereIn('estado', ['ACTIVO', '1'])
+            ->orderBy('nombre_comercial')
+            ->get()
+            ->groupBy('id_importador_persona')
+            ->map(fn (Collection $lista) => $lista->map(fn (Producto $producto) => $this->productoParaVista($producto))->values())
+            ->all();
+
+        $unidades = CatalogoMedida::query()
+            ->whereIn('estado', ['ACTIVO', '1'])
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'abreviatura'])
+            ->map(fn (CatalogoMedida $unidad) => [
+                'id' => (int) $unidad->id,
+                'nombre' => (string) $unidad->nombre,
+                'abreviatura' => (string) ($unidad->abreviatura ?? ''),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'productosPorBeneficiario' => $productos,
+            'unidadesImportacion' => $unidades,
+        ];
+    }
+
+    /**
+     * Valida y convierte las líneas de cada requisito configurado como formulario.
+     * Devuelve una cadena JSON indexada por id de asignación del requisito.
+     */
+    private function prepararRespuestas(
+        Request $request,
+        Collection $asignaciones,
+        int $idBeneficiario
+    ): array {
+        $indicesPorAsignacion = [];
+
+        foreach ((array) $request->input('requisitos_certificados', []) as $indice => $item) {
+            $idAsignacion = (int) ($item['id_requisito_tipo_certificado'] ?? 0);
+            if ($idAsignacion > 0) {
+                $indicesPorAsignacion[$idAsignacion] = $indice;
+            }
+        }
+
+        $respuestas = [];
+
+        foreach ($asignaciones as $asignacion) {
+            if (mb_strtoupper((string) $asignacion->tipoEvidencia?->codigo) !== self::CODIGO_EVIDENCIA_FORMULARIO_DESPACHO) {
+                continue;
+            }
+
+            $indiceRequisito = $indicesPorAsignacion[$asignacion->id] ?? null;
+            if ($indiceRequisito === null) {
+                throw ValidationException::withMessages([
+                    'requisitos_certificados' => 'No se recibió el formulario de despacho configurado para este trámite.',
+                ]);
+            }
+
+            $lineas = $indiceRequisito === null
+                ? []
+                : $request->input("requisitos_certificados.$indiceRequisito.formulario_despacho.lineas", []);
+            $lineas = is_array($lineas) ? $lineas : [];
+
+            $this->validarLineas($lineas, (string) $indiceRequisito);
+
+            $respuestas[$asignacion->id] = json_encode([
+                'version' => 1,
+                'lineas' => collect($lineas)
+                    ->map(fn (array $linea, int $indiceLinea) => $this->crearResumenLinea(
+                        $linea,
+                        $idBeneficiario,
+                        (string) $indiceRequisito,
+                        $indiceLinea
+                    ))
+                    ->values()
+                    ->all(),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
+
+        return $respuestas;
+    }
+
+    /**
+     * Actualiza los datos de importación de las filas observadas sin alterar
+     * los datos registrados del producto, registro o presentación.
+     */
+    private function prepararCorreccion(string $valorActual, array $lineasCorregidas, int $idRequisitoCertificado): string
+    {
+        $contenidoActual = json_decode($valorActual, true);
+        $lineasActuales = is_array($contenidoActual) ? ($contenidoActual['lineas'] ?? []) : [];
+
+        if ($lineasActuales === []) {
+            throw ValidationException::withMessages([
+                "formularios_despacho_correccion.$idRequisitoCertificado" => 'No se encontraron los datos del formulario para corregir.',
+            ]);
+        }
+
+        $validador = Validator::make(['lineas' => $lineasCorregidas], [
+            'lineas' => ['required', 'array', 'size:'.count($lineasActuales)],
+            'lineas.*' => ['required', 'array'],
+            'lineas.*.numero_factura' => ['required', 'string', 'max:150'],
+            'lineas.*.fecha_factura' => ['required', 'date_format:Y-m-d'],
+            'lineas.*.numero_lote' => ['required', 'string', 'max:150'],
+            'lineas.*.cantidad_total' => ['required', 'numeric', 'gt:0'],
+            'lineas.*.unidad_importacion' => ['required', 'string', 'max:100'],
+            'lineas.*.partida_arancelaria' => ['required', 'string', 'max:100'],
+        ], [
+            'lineas.required' => 'Revise los datos del formulario de despacho.',
+            'lineas.size' => 'Mantenga la cantidad de productos registrada y complete sus correcciones.',
+            'lineas.*.required' => 'Complete este dato para reenviar la corrección.',
+            'lineas.*.numeric' => 'Ingrese una cantidad válida.',
+            'lineas.*.gt' => 'La cantidad debe ser mayor que cero.',
+            'lineas.*.date_format' => 'Ingrese una fecha de factura válida.',
+        ]);
+
+        if ($validador->fails()) {
+            $errores = [];
+            foreach ($validador->errors()->messages() as $campo => $mensajes) {
+                $errores["formularios_despacho_correccion.$idRequisitoCertificado.$campo"] = $mensajes;
+            }
+
+            throw ValidationException::withMessages($errores);
+        }
+
+        foreach ($lineasActuales as $indice => &$lineaActual) {
+            $importacion = $lineaActual['importacion'] ?? [];
+            $lineaCorregida = $lineasCorregidas[$indice];
+            $importacion['numero_factura'] = trim((string) $lineaCorregida['numero_factura']);
+            $importacion['fecha_factura'] = (string) $lineaCorregida['fecha_factura'];
+            $importacion['numero_lote'] = trim((string) $lineaCorregida['numero_lote']);
+            $importacion['cantidad_total'] = (string) $lineaCorregida['cantidad_total'];
+            $unidadCorregida = trim((string) $lineaCorregida['unidad_importacion']);
+            if ($unidadCorregida !== (string) ($importacion['unidad_importacion'] ?? '')) {
+                $importacion['id_unidad_importacion'] = null;
+            }
+            $importacion['unidad_importacion'] = $unidadCorregida;
+            $importacion['partida_arancelaria'] = trim((string) $lineaCorregida['partida_arancelaria']);
+            $lineaActual['importacion'] = $importacion;
+        }
+        unset($lineaActual);
+
+        $contenidoActual['lineas'] = $lineasActuales;
+
+        return json_encode($contenidoActual, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    private function productoParaVista(Producto $producto): array
+    {
+        $presentaciones = $producto->presentaciones
+            ->filter(fn ($presentacion) => $this->estaActivo($presentacion->estado))
+            ->map(fn ($presentacion) => [
+                'id' => (int) $presentacion->id,
+                'tipo' => (string) ($presentacion->tipo_presentacion ?: 'Sin especificar'),
+                'cantidad' => $presentacion->cantidad,
+                'unidad' => $this->nombreUnidad($presentacion->catalogoUnidad),
+                'descripcion' => (string) ($presentacion->descripcion ?? ''),
+            ])
+            ->values();
+
+        $registros = $producto->registros
+            ->filter(fn ($registro) => $this->estaActivo($registro->estado))
+            ->map(fn ($registro) => [
+                'id' => (int) $registro->id,
+                'codigo' => (string) ($registro->codigo_autorizacion ?: 'Sin código'),
+                'fecha_vigencia' => (string) ($registro->getRawOriginal('fecha_vigencia') ?? ''),
+                'id_presentacion' => $registro->id_presentacion ? (int) $registro->id_presentacion : null,
+            ])
+            ->values();
+
+        return [
+            'id' => (int) $producto->id,
+            'codigo' => (string) ($producto->codigo ?: 'Sin código'),
+            'nombre' => (string) $producto->nombre_comercial,
+            'pais' => (string) ($producto->territorio?->nombre ?: 'No registrado'),
+            'fabricante' => (string) ($producto->fabricante?->razon_social ?: $producto->fabricante?->nombre ?: 'No registrado'),
+            'tipo' => (string) ($producto->tipo_producto ?: 'No registrado'),
+            'ingredientes' => $producto->ingredientesProductos
+                ->filter(fn ($asignacion) => $this->estaActivo($asignacion->estado) && $asignacion->ingrediente)
+                ->map(fn ($asignacion) => [
+                    'nombre' => (string) $asignacion->ingrediente->nombre,
+                    'porcentaje' => (string) $asignacion->porcentaje,
+                ])
+                ->values(),
+            'presentaciones' => $presentaciones,
+            'registros' => $registros,
+        ];
+    }
+
+    private function validarLineas(array $lineas, string $indiceRequisito): void
+    {
+        $validador = Validator::make(['lineas' => $lineas], [
+            'lineas' => ['required', 'array', 'min:1', 'max:100'],
+            'lineas.*' => ['required', 'array'],
+            'lineas.*.id_producto' => ['required', 'integer'],
+            'lineas.*.id_registro' => ['nullable', 'integer'],
+            'lineas.*.id_presentacion' => ['required', 'integer'],
+            'lineas.*.numero_factura' => ['required', 'string', 'max:150'],
+            'lineas.*.fecha_factura' => ['required', 'date_format:Y-m-d'],
+            'lineas.*.numero_lote' => ['required', 'string', 'max:150'],
+            'lineas.*.cantidad_total' => ['required', 'numeric', 'gt:0'],
+            'lineas.*.id_unidad_importacion' => ['required', 'string', 'max:50'],
+            'lineas.*.unidad_importacion_temporal_nombre' => ['nullable', 'string', 'max:255'],
+            'lineas.*.unidad_importacion_temporal_abreviatura' => ['nullable', 'string', 'max:50'],
+            'lineas.*.partida_arancelaria' => ['required', 'string', 'max:100'],
+        ], [
+            'lineas.required' => 'Agregue al menos un producto al formulario de despacho.',
+            'lineas.min' => 'Agregue al menos un producto al formulario de despacho.',
+            'lineas.max' => 'El formulario admite hasta 100 productos por trámite.',
+            'lineas.*.required' => 'Complete este dato antes de agregar el producto.',
+            'lineas.*.numeric' => 'Ingrese una cantidad válida.',
+            'lineas.*.gt' => 'La cantidad debe ser mayor que cero.',
+            'lineas.*.date_format' => 'Ingrese una fecha de factura válida.',
+        ]);
+
+        $nombresTemporales = [];
+        $abreviaturasTemporales = [];
+        foreach ($lineas as $indiceLinea => $linea) {
+            if (! is_array($linea)) {
+                continue;
+            }
+
+            $valorUnidad = trim((string) ($linea['id_unidad_importacion'] ?? ''));
+            if (! str_starts_with($valorUnidad, 'TEMP-')) {
+                if (! ctype_digit($valorUnidad)) {
+                    $validador->errors()->add(
+                        "lineas.$indiceLinea.id_unidad_importacion",
+                        'Seleccione una unidad de importación válida.'
+                    );
+                }
+
+                continue;
+            }
+
+            $nombreUnidad = trim((string) ($linea['unidad_importacion_temporal_nombre'] ?? ''));
+            $abreviaturaUnidad = trim((string) ($linea['unidad_importacion_temporal_abreviatura'] ?? ''));
+            if (! preg_match('/^TEMP-[A-Za-z0-9-]{1,44}$/', $valorUnidad) || $nombreUnidad === '') {
+                $validador->errors()->add(
+                    "lineas.$indiceLinea.id_unidad_importacion",
+                    'La unidad nueva no es válida. Vuelva a seleccionarla o agréguela nuevamente.'
+                );
+
+                continue;
+            }
+
+            $nombreNormalizado = mb_strtolower($nombreUnidad);
+            if (isset($nombresTemporales[$nombreNormalizado])
+                && $nombresTemporales[$nombreNormalizado] !== mb_strtolower($abreviaturaUnidad)) {
+                $validador->errors()->add(
+                    "lineas.$indiceLinea.id_unidad_importacion",
+                    'Use la misma abreviatura cada vez que seleccione esta unidad nueva.'
+                );
+            } else {
+                $nombresTemporales[$nombreNormalizado] = mb_strtolower($abreviaturaUnidad);
+            }
+
+            $unidadConMismoNombre = CatalogoMedida::withTrashed()
+                ->where('tipo', 'unidad de medida')
+                ->whereRaw('LOWER(TRIM(nombre)) = ?', [mb_strtolower($nombreUnidad)])
+                ->first();
+            if ($unidadConMismoNombre && ! $unidadConMismoNombre->trashed()) {
+                $validador->errors()->add(
+                    "lineas.$indiceLinea.id_unidad_importacion",
+                    'Ya existe una unidad con ese nombre. Selecciónela de la lista.'
+                );
+            }
+
+            if ($abreviaturaUnidad !== '' && CatalogoMedida::withTrashed()
+                ->where('tipo', 'unidad de medida')
+                ->whereRaw('LOWER(TRIM(abreviatura)) = ?', [mb_strtolower($abreviaturaUnidad)])
+                ->whereRaw('LOWER(TRIM(nombre)) != ?', [mb_strtolower($nombreUnidad)])
+                ->exists()) {
+                $validador->errors()->add(
+                    "lineas.$indiceLinea.id_unidad_importacion",
+                    'La abreviatura ya está registrada para otra unidad.'
+                );
+            }
+
+            if ($abreviaturaUnidad !== '') {
+                $abreviaturaNormalizada = mb_strtolower($abreviaturaUnidad);
+                $nombreNormalizado = mb_strtolower($nombreUnidad);
+                if (isset($abreviaturasTemporales[$abreviaturaNormalizada])
+                    && $abreviaturasTemporales[$abreviaturaNormalizada] !== $nombreNormalizado) {
+                    $validador->errors()->add(
+                        "lineas.$indiceLinea.id_unidad_importacion",
+                        'La abreviatura ya fue usada para otra unidad de este formulario.'
+                    );
+                } else {
+                    $abreviaturasTemporales[$abreviaturaNormalizada] = $nombreNormalizado;
+                }
+            }
+        }
+
+        if ($validador->fails()) {
+            $errores = [];
+            foreach ($validador->errors()->messages() as $campo => $mensajes) {
+                $errores["requisitos_certificados.$indiceRequisito.formulario_despacho.$campo"] = $mensajes;
+            }
+
+            throw ValidationException::withMessages($errores);
+        }
+    }
+
+    private function crearResumenLinea(array $linea, int $idBeneficiario, string $indiceRequisito, int $indiceLinea): array
+    {
+        $campoBase = "requisitos_certificados.$indiceRequisito.formulario_despacho.lineas.$indiceLinea";
+        $idProducto = (int) $linea['id_producto'];
+        $idPresentacion = (int) $linea['id_presentacion'];
+        $idRegistro = trim((string) ($linea['id_registro'] ?? ''));
+
+        $producto = Producto::query()
+            ->with(['territorio', 'fabricante', 'ingredientesProductos.ingrediente'])
+            ->where('id_importador_persona', $idBeneficiario)
+            ->whereIn('estado', ['ACTIVO', '1'])
+            ->find($idProducto);
+
+        if (! $producto) {
+            throw ValidationException::withMessages([
+                "$campoBase.id_producto" => 'Seleccione un producto activo registrado para este beneficiario.',
+            ]);
+        }
+
+        $presentacion = $producto->presentaciones()
+            ->with('catalogoUnidad')
+            ->whereIn('estado', ['ACTIVO', '1'])
+            ->find($idPresentacion);
+
+        if (! $presentacion) {
+            throw ValidationException::withMessages([
+                "$campoBase.id_presentacion" => 'Seleccione una presentación activa del producto elegido.',
+            ]);
+        }
+
+        $registrosDisponibles = $producto->registros()
+            ->whereIn('estado', ['ACTIVO', '1'])
+            ->where(function ($consulta) use ($idPresentacion) {
+                $consulta->whereNull('id_presentacion')
+                    ->orWhere('id_presentacion', $idPresentacion);
+            });
+        $registro = $idRegistro !== ''
+            ? $registrosDisponibles->find((int) $idRegistro)
+            : $registrosDisponibles->orderByDesc('fecha_vigencia')->first();
+
+        if ($idRegistro !== '' && ! $registro) {
+            throw ValidationException::withMessages([
+                "$campoBase.id_registro" => 'Seleccione un registro vigente asociado al producto y su presentación.',
+            ]);
+        }
+
+        $unidad = $this->resolverUnidadImportacion($linea, "$campoBase.id_unidad_importacion");
+
+        return [
+            'producto' => [
+                'id' => (int) $producto->id,
+                'codigo' => (string) ($producto->codigo ?: ''),
+                'nombre_comercial' => (string) $producto->nombre_comercial,
+                'pais_origen' => (string) ($producto->territorio?->nombre ?: ''),
+                'fabricante' => (string) ($producto->fabricante?->razon_social ?: $producto->fabricante?->nombre ?: ''),
+                'tipo' => (string) ($producto->tipo_producto ?: ''),
+                'ingredientes' => $producto->ingredientesProductos
+                    ->filter(fn ($asignacion) => $this->estaActivo($asignacion->estado) && $asignacion->ingrediente)
+                    ->map(fn ($asignacion) => [
+                        'nombre' => (string) $asignacion->ingrediente->nombre,
+                        'porcentaje' => (string) $asignacion->porcentaje,
+                    ])
+                    ->values()
+                    ->all(),
+            ],
+            'registro' => [
+                'id' => $registro ? (int) $registro->id : null,
+                'codigo_autorizacion' => (string) ($registro?->codigo_autorizacion ?: ''),
+                'fecha_vigencia' => $registro?->getRawOriginal('fecha_vigencia'),
+            ],
+            'presentacion' => [
+                'id' => (int) $presentacion->id,
+                'tipo' => (string) ($presentacion->tipo_presentacion ?: ''),
+                'cantidad' => $presentacion->cantidad,
+                'unidad' => $this->nombreUnidad($presentacion->catalogoUnidad),
+                'descripcion' => (string) ($presentacion->descripcion ?: ''),
+            ],
+            'importacion' => [
+                'numero_factura' => trim((string) $linea['numero_factura']),
+                'fecha_factura' => (string) $linea['fecha_factura'],
+                'numero_lote' => trim((string) $linea['numero_lote']),
+                'cantidad_total' => (string) $linea['cantidad_total'],
+                'id_unidad_importacion' => (int) $unidad->id,
+                'unidad_importacion' => $this->nombreUnidad($unidad),
+                'partida_arancelaria' => trim((string) $linea['partida_arancelaria']),
+            ],
+        ];
+    }
+
+    /**
+     * Resuelve una unidad existente o registra la opción temporal del modal
+     * de importación en el catálogo actual.
+     */
+    private function resolverUnidadImportacion(array $linea, string $campoError): CatalogoMedida
+    {
+        $valor = trim((string) ($linea['id_unidad_importacion'] ?? ''));
+        if (ctype_digit($valor)) {
+            $unidad = CatalogoMedida::query()
+                ->whereIn('estado', ['ACTIVO', '1'])
+                ->find((int) $valor);
+
+            if ($unidad) {
+                return $unidad;
+            }
+
+            throw ValidationException::withMessages([
+                $campoError => 'Seleccione una unidad de importación activa.',
+            ]);
+        }
+
+        $nombre = trim((string) ($linea['unidad_importacion_temporal_nombre'] ?? ''));
+        $abreviatura = trim((string) ($linea['unidad_importacion_temporal_abreviatura'] ?? ''));
+        if (! preg_match('/^TEMP-[A-Za-z0-9-]{1,44}$/', $valor) || $nombre === '') {
+            throw ValidationException::withMessages([
+                $campoError => 'La unidad nueva no es válida. Agréguela nuevamente.',
+            ]);
+        }
+
+        $unidad = CatalogoMedida::withTrashed()
+            ->where('tipo', 'unidad de medida')
+            ->whereRaw('LOWER(TRIM(nombre)) = ?', [mb_strtolower($nombre)])
+            ->first();
+
+        // Otra fila del mismo despacho puede usar la unidad temporal ya creada
+        // al procesar una fila anterior de esta misma solicitud.
+        if ($unidad && ! $unidad->trashed()) {
+            return $unidad;
+        }
+
+        if ($unidad) {
+            $unidad->restore();
+            $unidad->estado = 'ACTIVO';
+            $unidad->save();
+
+            return $unidad;
+        }
+
+        return CatalogoMedida::create([
+            'nombre' => $nombre,
+            'tipo' => 'unidad de medida',
+            'abreviatura' => $abreviatura !== '' ? $abreviatura : null,
+            'estado' => 'ACTIVO',
+        ]);
+    }
+
+    private function nombreUnidad(?CatalogoMedida $unidad): string
+    {
+        if (! $unidad) {
+            return '';
+        }
+
+        $nombre = trim((string) $unidad->nombre);
+        $abreviatura = trim((string) ($unidad->abreviatura ?? ''));
+
+        return $abreviatura !== '' ? "$nombre ($abreviatura)" : $nombre;
+    }
+
+    private function estaActivo(?string $estado): bool
+    {
+        return in_array(mb_strtoupper((string) $estado), ['ACTIVO', '1'], true);
     }
 }

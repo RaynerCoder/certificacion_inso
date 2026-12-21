@@ -380,6 +380,8 @@ Route::get('/ingredientes/{ingrediente}',[IngredienteController::class, 'show'])
 Route::get('/productos', [ProductoController::class, 'index'])->name('productos_index');
 Route::get('/productos/create', [ProductoController::class, 'create'])->name('productos_create');
 Route::post('/productos', [ProductoController::class, 'store'])->name('productos_store');
+Route::post('/productos/ingredientes/nuevos/consultar-formula-quimica', [ProductoController::class, 'consultarFormulaQuimicaIngredienteNuevo'])
+    ->name('productos_ingredientes_nuevos_consultar_formula_quimica');
 Route::post('/productos/ingredientes/{ingrediente}/consultar-formula-quimica', [ProductoController::class, 'consultarFormulaQuimicaIngrediente'])
     ->name('productos_ingredientes_consultar_formula_quimica');
 Route::post('/productos/ingredientes/{ingrediente}/confirmar-formula-quimica', [ProductoController::class, 'confirmarFormulaQuimicaIngrediente'])

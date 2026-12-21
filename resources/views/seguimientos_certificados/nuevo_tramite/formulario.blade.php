@@ -46,12 +46,12 @@
                         data-tramite-selector
                         data-tramite-select="beneficiario"
                         data-bloqueado="{{ $beneficiarioBloqueado ? '1' : '0' }}">
-                        <label class="tramite-persona-select-label" for="form_id_persona_beneficiario">Beneficiario</label>
+                        <label class="tramite-persona-select-label">Beneficiario</label>
 
                         {{-- Select real: Laravel recibe este campo; el control visual solo facilita la busqueda. --}}
                         <select id="form_id_persona_beneficiario" name="form_id_persona_beneficiario"
                             class="tramite-persona-native-select @error('form_id_persona_beneficiario') is-invalid @enderror"
-                            data-tramite-native required>
+                            data-tramite-native tabindex="-1" aria-hidden="true" required>
                             <option value="">Seleccione beneficiario</option>
                             @foreach ($opcionesBeneficiarios as $opcion)
                                 <option value="{{ $opcion['id'] }}" data-label="{{ $opcion['nombre'] }}"
@@ -111,7 +111,7 @@
                         data-tramite-selector
                         data-tramite-select="tramitador"
                         data-bloqueado="{{ $tramitadorBloqueado ? '1' : '0' }}">
-                        <label class="tramite-persona-select-label" for="form_id_persona_tramitador">Tramitador</label>
+                        <label class="tramite-persona-select-label">Tramitador</label>
 
                         @if ($tramitadorBloqueado)
                             <input type="hidden" name="form_id_persona_tramitador" value="{{ $tramitadorSeleccionado }}">
@@ -120,7 +120,7 @@
                         {{-- El solicitante externo siempre tramita con su propia cuenta. --}}
                         <select id="form_id_persona_tramitador" name="form_id_persona_tramitador"
                             class="tramite-persona-native-select @error('form_id_persona_tramitador') is-invalid @enderror"
-                            data-tramite-native required @disabled($tramitadorBloqueado)>
+                            data-tramite-native tabindex="-1" aria-hidden="true" required @disabled($tramitadorBloqueado)>
                             <option value="">Seleccione tramitador</option>
                             @foreach ($opcionesTramitadores as $opcion)
                                 <option value="{{ $opcion['id'] }}" data-label="{{ $opcion['nombre'] }}"
@@ -178,12 +178,12 @@
 
                 <div class="tramite-field-12 tramite-inicio-field">
                     <div class="tramite-persona-select is-single-line" data-tramite-selector data-tramite-select="tipo-certificado">
-                        <label class="tramite-persona-select-label" for="form_id_tipo_certificado">Tipo de certificado</label>
+                        <label class="tramite-persona-select-label">Tipo de certificado</label>
 
                         {{-- Campo que se envia al guardar; tambien sirve para cargar los requisitos del tramite. --}}
                         <select id="form_id_tipo_certificado" name="form_id_tipo_certificado"
                             class="tramite-persona-native-select @error('form_id_tipo_certificado') is-invalid @enderror"
-                            data-tramite-native required>
+                            data-tramite-native tabindex="-1" aria-hidden="true" required>
                             <option value="">Seleccione tipo de certificado</option>
                             @foreach ($opcionesTiposCertificados as $opcion)
                                 <option value="{{ $opcion['id'] }}" data-label="{{ $opcion['nombre'] }}"
@@ -247,15 +247,15 @@
                 </div>
 
                 <div>
-                    <h2 class="tramite-persona-title">Documentos requeridos</h2>
+                    <h2 class="tramite-persona-title">Requisitos del trámite</h2>
                     <p class="tramite-persona-subtitle">
-                        Adjunte la evidencia solicitada para continuar con el trámite.
+                        Adjunte los documentos o complete los formularios solicitados.
                     </p>
                 </div>
             </div>
 
             <div class="tramite-documentos-progress" aria-live="polite">
-                <span id="requisitosProgresoTexto">0 de 0 documentos</span>
+                <span id="requisitosProgresoTexto">0 de 0 evidencias completadas</span>
                 <div class="tramite-documentos-progress-track"
                     role="progressbar"
                     aria-label="Documentos completados"
@@ -278,7 +278,7 @@
                 <span class="tramite-documentos-summary-icon">
                     <i class="fa-regular fa-file-lines"></i>
                 </span>
-                <strong id="resumenDocumentosTexto">0 documentos pendientes</strong>
+                <strong id="resumenDocumentosTexto">0 evidencias pendientes</strong>
                 <div class="tramite-documentos-summary-track" aria-hidden="true">
                     <span id="resumenDocumentosBarra"></span>
                 </div>

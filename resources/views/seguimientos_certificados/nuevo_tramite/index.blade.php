@@ -70,6 +70,9 @@
 
     @include('seguimientos_certificados.nuevo_tramite.carga_lote')
 
+    {{-- El módulo de evidencia se carga antes del renderizador que lo utiliza. --}}
+    @include('seguimientos_certificados.nuevo_tramite.formularios_tipo_evidencia.formulario_despacho_aduanero.index')
+
     {{-- Requisitos dinámicos y controles del formulario. --}}
     @include('seguimientos_certificados.nuevo_tramite.script')
 </x-admin-layout>

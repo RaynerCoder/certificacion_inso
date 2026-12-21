@@ -23,7 +23,7 @@
 
         .tipos-evidencias-tabla table {
             width: 100%;
-            min-width: 1000px;
+            min-width: 820px;
             table-layout: fixed;
         }
 
@@ -39,45 +39,40 @@
 
         .tipos-evidencias-tabla th:first-child,
         .tipos-evidencias-tabla td:first-child {
-            width: 5%;
+            width: 6%;
             min-width: 50px;
             text-align: center;
             white-space: nowrap !important;
         }
 
-        /* El codigo es un identificador corto y nunca debe dividirse entre dos lineas. */
+        /* Los códigos pueden ser largos; se ajustan en varias líneas dentro de su columna. */
         .tipos-evidencias-tabla th:nth-child(2),
         .tipos-evidencias-tabla td:nth-child(2) {
-            width: 12%;
-            min-width: 125px;
-            overflow-wrap: normal;
-            white-space: nowrap !important;
-            word-break: keep-all;
+            width: 23%;
+            min-width: 190px;
+            overflow-wrap: anywhere;
+            white-space: normal !important;
+            word-break: normal;
+            line-height: 1.35;
         }
 
         .tipos-evidencias-tabla th:nth-child(3),
         .tipos-evidencias-tabla td:nth-child(3) {
-            width: 14%;
-            min-width: 140px;
+            width: 23%;
+            min-width: 180px;
         }
 
         .tipos-evidencias-tabla th:nth-child(4),
         .tipos-evidencias-tabla td:nth-child(4) {
-            width: 34%;
-            min-width: 300px;
+            width: 14%;
+            min-width: 100px;
+            text-align: center;
+            white-space: nowrap !important;
         }
 
         .tipos-evidencias-tabla th:nth-child(5),
         .tipos-evidencias-tabla td:nth-child(5) {
             width: 12%;
-            min-width: 125px;
-            text-align: center;
-            white-space: nowrap !important;
-        }
-
-        .tipos-evidencias-tabla th:nth-child(6),
-        .tipos-evidencias-tabla td:nth-child(6) {
-            width: 9%;
             min-width: 100px;
             text-align: center;
             white-space: nowrap !important;
@@ -85,22 +80,22 @@
 
         .tipos-evidencias-tabla th:last-child,
         .tipos-evidencias-tabla td:last-child {
-            width: 14%;
+            width: 22%;
             min-width: 150px;
             text-align: center;
             white-space: nowrap !important;
         }
 
         .tipos-evidencias-tabla th:first-child button,
+        .tipos-evidencias-tabla th:nth-child(4) button,
         .tipos-evidencias-tabla th:nth-child(5) button,
-        .tipos-evidencias-tabla th:nth-child(6) button,
         .tipos-evidencias-tabla th:last-child > div {
             width: 100%;
             justify-content: center;
             text-align: center;
         }
 
-        .tipos-evidencias-tabla td:nth-child(6) .tabla-chip {
+        .tipos-evidencias-tabla td:nth-child(5) .tabla-chip {
             margin-right: auto;
             margin-left: auto;
         }
@@ -116,6 +111,107 @@
         .tipos-evidencias-acciones form {
             display: inline-flex;
             margin: 0;
+        }
+
+        /* En móvil cada fila se vuelve una tarjeta para evitar una tabla diminuta y desplazable. */
+        @media (max-width: 760px) {
+            .tipos-evidencias-tabla {
+                overflow-x: visible;
+            }
+
+            .tipos-evidencias-tabla table {
+                width: 100%;
+                min-width: 0;
+                table-layout: auto;
+                border-collapse: separate;
+                border-spacing: 0 10px;
+            }
+
+            .tipos-evidencias-tabla thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+                clip-path: inset(50%);
+            }
+
+            .tipos-evidencias-tabla tbody,
+            .tipos-evidencias-tabla tbody tr {
+                display: block;
+                width: 100%;
+            }
+
+            .tipos-evidencias-tabla tbody tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                overflow: hidden;
+                border: 1px solid #dbe4ee;
+                border-radius: 10px;
+                background: #fff;
+                box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+            }
+
+            .tipos-evidencias-tabla tbody tr:nth-child(even) {
+                background: #fff;
+            }
+
+            .tipos-evidencias-tabla td {
+                display: grid;
+                grid-template-columns: minmax(76px, 0.7fr) minmax(0, 1.3fr);
+                align-items: start;
+                gap: 8px;
+                width: auto !important;
+                min-width: 0 !important;
+                padding: 10px !important;
+                border-bottom: 1px solid #edf1f5;
+                text-align: left !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+            }
+
+            .tipos-evidencias-tabla td::before {
+                color: #64748b;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.03em;
+                text-transform: uppercase;
+            }
+
+            .tipos-evidencias-tabla td:nth-child(1)::before { content: 'ID'; }
+            .tipos-evidencias-tabla td:nth-child(2)::before { content: 'Código'; }
+            .tipos-evidencias-tabla td:nth-child(3)::before { content: 'Nombre'; }
+            .tipos-evidencias-tabla td:nth-child(4)::before { content: 'Peso máximo'; }
+            .tipos-evidencias-tabla td:nth-child(5)::before { content: 'Estado'; }
+            .tipos-evidencias-tabla td:nth-child(6)::before { content: 'Acciones'; }
+
+            .tipos-evidencias-tabla td:last-child {
+                grid-column: 1 / -1;
+            }
+
+            .tipos-evidencias-tabla td:last-child {
+                align-items: center;
+                border-bottom: 0;
+            }
+
+            .tipos-evidencias-tabla td:nth-child(5) .tabla-chip {
+                margin: 0;
+                justify-self: start;
+            }
+
+            .tipos-evidencias-tabla .tipos-evidencias-acciones {
+                justify-content: flex-start;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .tipos-evidencias-tabla tbody tr {
+                grid-template-columns: minmax(0, 1fr);
+            }
         }
     </style>
 

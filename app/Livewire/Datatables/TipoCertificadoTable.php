@@ -13,6 +13,9 @@ class TipoCertificadoTable extends DataTableComponent
     public function configure(): void
     {
         $this->setPrimaryKey('id');
+        $this->setDefaultSort('id', 'desc');
+        $this->setPerPageAccepted([10, 20, 25, 50]);
+        $this->setDefaultPerPage(20);
     }
 
     public function columns(): array

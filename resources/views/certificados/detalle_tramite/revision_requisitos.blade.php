@@ -301,6 +301,10 @@
                                                         @elseif ($codigoEvidencia === 'TEXTO' && filled($evidenciaPrincipal?->valor))
                                                             <div class="review-evidence-text">
                                                                 {{ $evidenciaPrincipal->valor }}</div>
+                                                        @elseif ($codigoEvidencia === 'FORMULARIO_DESPACHO_ADUANERO' && filled($evidenciaPrincipal?->valor))
+                                                            @include('seguimientos_certificados.nuevo_tramite.formularios_tipo_evidencia.formulario_despacho_aduanero.show', [
+                                                                'datosFormularioDespacho' => json_decode($evidenciaPrincipal->valor, true),
+                                                            ])
                                                         @elseif ($documentoRequisito)
                                                             <a href="{{ $documentoRequisito }}" target="_blank"
                                                                 rel="noopener"
@@ -690,6 +694,14 @@
                                                     @error("textos_correccion.{$requisitoCertificado->id}")
                                                         <p class="cert-correction-error">{{ $message }}
                                                         </p>
+                                                    @enderror
+                                                @elseif ($codigoEvidencia === 'FORMULARIO_DESPACHO_ADUANERO')
+                                                    @include('seguimientos_certificados.nuevo_tramite.formularios_tipo_evidencia.formulario_despacho_aduanero.edit', [
+                                                        'idRequisitoCertificado' => $requisitoCertificado->id,
+                                                        'valorFormularioDespacho' => $valorEvidenciaCorreccion,
+                                                    ])
+                                                    @error("formularios_despacho_correccion.{$requisitoCertificado->id}")
+                                                        <p class="cert-correction-error">{{ $message }}</p>
                                                     @enderror
                                                 @elseif ($codigoEvidencia === 'PRODUCTO')
                                                     <span class="cert-correction-note">

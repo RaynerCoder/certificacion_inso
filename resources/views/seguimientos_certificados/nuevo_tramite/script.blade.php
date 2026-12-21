@@ -1,5 +1,5 @@
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
+    const iniciarFormularioTramite = () => {
         // Requisitos disponibles por tipo de tramite; se cargan desde el controlador.
         const requisitosPorTipo = @json($requisitosPorTipoCertificado);
         const dependenciasPorTipo = @json($dependenciasPorTipoCertificado ?? []);
@@ -50,7 +50,9 @@
                     return;
                 }
 
-                if (!validarArchivosAntesDeEnviar() || !validarTextosAntesDeEnviar()) {
+                if (!validarArchivosAntesDeEnviar()
+                    || !validarTextosAntesDeEnviar()
+                    || !validarFormulariosDespachoAntesDeEnviar()) {
                     evento.preventDefault();
                     evento.stopImmediatePropagation();
                     return;
@@ -145,6 +147,15 @@
 
                 if (mensaje) {
                     mensajes.push(mensaje);
+                }
+
+                const coincidenciaDespacho = campo.match(/^requisitos_certificados\.(\d+)\.formulario_despacho/);
+                if (coincidenciaDespacho) {
+                    const formularioDespacho = contenedorRequisitos?.querySelector(
+                        `[data-indice-requisito="${coincidenciaDespacho[1]}"]`
+                    );
+                    window.FormularioDespachoAduanero?.mostrarError(formularioDespacho, mensaje);
+                    return;
                 }
 
                 if (!input) {
@@ -466,6 +477,7 @@
             const menu = selector?.querySelector('[data-tramite-menu]');
             const buscador = selector?.querySelector('[data-tramite-search]');
             const mensajeVacio = selector?.querySelector('[data-tramite-empty]');
+            const etiqueta = selector?.querySelector('.tramite-persona-select-label');
 
             if (!selector || !selectReal || !botonAbrir || !menu || !buscador) {
                 return;
@@ -511,6 +523,13 @@
                 }
 
                 menu.hidden ? abrirMenu() : cerrarMenu();
+            });
+
+            // El select nativo está oculto para enviar el valor; el label abre el menú visual.
+            // No se asocia con `for`, porque el navegador abriría su lista nativa encima del menú.
+            etiqueta?.addEventListener('click', (evento) => {
+                evento.preventDefault();
+                if (!estaBloqueado) botonAbrir.click();
             });
 
             buscador.addEventListener('input', filtrarOpciones);
@@ -574,7 +593,12 @@
 
             cargarOpcionesSelector(selectorTipoCertificado, opciones);
             seleccionarOpcionTramite(selectorTipoCertificado, valorExiste ? valorActual : '', false);
-            renderRequisitos();
+
+            if (valorExiste) {
+                renderRequisitos();
+            } else {
+                renderRequisitos();
+            }
         }
 
         // Activa los botones Seleccionar, Ver y Quitar para PDF o imagen.
@@ -646,15 +670,19 @@
             botonQuitar.addEventListener('click', limpiarArchivo);
         }
 
-        // Resume únicamente los archivos que el solicitante debe adjuntar en este formulario.
+        // Resume archivos, textos y formularios que debe completar el solicitante.
         function actualizarProgresoDocumentos() {
             const archivos = Array.from(contenedorRequisitos?.querySelectorAll('.tramite-pdf-input[required]') || []);
-            const total = archivos.length;
-            const completados = archivos.filter(input => input.files?.length > 0).length;
+            const textos = Array.from(contenedorRequisitos?.querySelectorAll('.tramite-texto-input[required]') || []);
+            const formularios = Array.from(contenedorRequisitos?.querySelectorAll('[data-despacho-formulario]') || []);
+            const total = archivos.length + textos.length + formularios.length;
+            const completados = archivos.filter(input => input.files?.length > 0).length
+                + textos.filter(input => input.value.trim() !== '').length
+                + formularios.filter(formulario => formulario.__filasDespacho?.length > 0).length;
             const porcentaje = total > 0 ? Math.round((completados / total) * 100) : 0;
 
             if (progresoTexto) {
-                progresoTexto.textContent = `${completados} de ${total} documentos`;
+                progresoTexto.textContent = `${completados} de ${total} evidencias completadas`;
             }
 
             if (progresoBarra) {
@@ -673,8 +701,8 @@
             if (resumenDocumentosTexto) {
                 const pendientes = total - completados;
                 resumenDocumentosTexto.textContent = pendientes === 1
-                    ? '1 documento pendiente'
-                    : `${pendientes} documentos pendientes`;
+                    ? '1 evidencia pendiente'
+                    : `${pendientes} evidencias pendientes`;
             }
 
             if (resumenDocumentosBarra) {
@@ -689,15 +717,23 @@
             contenedorRequisitos?.querySelectorAll('.tramite-requisito-item').forEach((requisito) => {
                 const archivo = requisito.querySelector('.tramite-pdf-input[required]');
                 const texto = requisito.querySelector('.tramite-texto-input[required]');
+                const indiceFormulario = requisito.dataset.despachoRequisitoIndex;
+                const formularioDespacho = indiceFormulario === undefined
+                    ? null
+                    : contenedorRequisitos.querySelector(
+                        `[data-despacho-formulario][data-indice-requisito="${indiceFormulario}"]`
+                    );
                 const estado = requisito.querySelector('.tramite-requisito-status');
 
-                if (!archivo && !texto) {
+                if (!archivo && !texto && !formularioDespacho) {
                     return;
                 }
 
                 const completado = archivo
                     ? Boolean(archivo.files?.length)
-                    : texto.value.trim() !== '';
+                    : texto
+                        ? texto.value.trim() !== ''
+                        : Boolean(formularioDespacho.__filasDespacho?.length);
 
                 requisito.classList.toggle('is-complete', completado);
 
@@ -778,6 +814,23 @@
             }
             primerFaltante.focus();
 
+            return false;
+        }
+
+        // Este requisito se completa al agregar al menos un producto a la tabla de despacho.
+        function validarFormulariosDespachoAntesDeEnviar() {
+            const formularios = Array.from(contenedorRequisitos?.querySelectorAll('[data-despacho-formulario]') || []);
+            const primerVacio = formularios.find((formulario) => !(formulario.__filasDespacho || []).length);
+            formularios.forEach((formulario) => window.FormularioDespachoAduanero?.limpiarError(formulario));
+
+            if (!primerVacio) return true;
+
+            window.FormularioDespachoAduanero?.mostrarError(
+                primerVacio,
+                'Agregue al menos un producto al formulario de despacho.'
+            );
+            primerVacio.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            window.FormularioDespachoAduanero?.abrir(primerVacio);
             return false;
         }
 
@@ -868,7 +921,12 @@
 
         // Dibuja cada requisito como un campo del formulario, conservando los nombres que recibe Laravel.
         function renderRequisitos() {
-            const requisitos = requisitosPorTipo[tipoSelect?.value] || [];
+            const requisitosConfigurados = requisitosPorTipo?.[String(tipoSelect?.value || '')];
+            const requisitos = Array.isArray(requisitosConfigurados)
+                ? requisitosConfigurados
+                : requisitosConfigurados && typeof requisitosConfigurados === 'object'
+                    ? Object.values(requisitosConfigurados)
+                    : [];
             
             // Actualiza el botón según los requisitos del tipo seleccionado.
             actualizarBotonPrincipal(requisitos);
@@ -881,9 +939,12 @@
             contenedorRequisitos.classList.toggle('is-empty', requisitos.length === 0);
 
             if (requisitos.length === 0) {
+                const tipoSeleccionado = Boolean(tipoSelect?.value);
                 contenedorRequisitos.innerHTML = `
                     <div class="tramite-requisitos-empty">
-                        Seleccione un tipo de certificado para cargar los requisitos.
+                        ${tipoSeleccionado
+                            ? 'Este tipo de certificado no tiene requisitos activos configurados.'
+                            : 'Seleccione un tipo de certificado para cargar los requisitos.'}
                     </div>
                 `;
                 actualizarProgresoDocumentos();
@@ -897,18 +958,21 @@
                 const errorDocumento = errorLaravel(`documentos_requisitos.${index}`);
                 const errorTexto = errorLaravel(`requisitos_certificados.${index}.valor_texto`);
                 const codigoEvidencia = String(requisito.tipo_evidencia_codigo || 'PDF').toUpperCase();
+                const esFormularioDespacho = codigoEvidencia === 'FORMULARIO_DESPACHO_ADUANERO';
                 const tipoEvidenciaNombre = requisito.tipo_evidencia_nombre || codigoEvidencia;
                 const configArchivo = configuracionArchivoEvidencia(codigoEvidencia, requisito.tipo_evidencia_tamanio_maximo_mb);
                 const certificadosHtml = certificadosRequeridosHtml(requisito.certificados_requeridos);
                 const textoAnterior = valorTextoAnterior(requisito, index);
-                const requiereRespuesta = codigoEvidencia === 'TEXTO' || configArchivo.permiteArchivo;
+                const requiereRespuesta = codigoEvidencia === 'TEXTO' || configArchivo.permiteArchivo || esFormularioDespacho;
                 const esRequisitoPago = codigoEvidencia === 'PAGO';
                 const estadoInicial = esRequisitoPago ? 'Pago pendiente' : requiereRespuesta ? 'Pendiente' : 'En revisión';
                 const claseEstado = esRequisitoPago ? 'is-review' : requiereRespuesta ? '' : 'is-review';
                 const iconoEstado = esRequisitoPago ? 'fa-solid fa-qrcode' : requiereRespuesta ? 'fa-regular fa-clock' : 'fa-regular fa-hourglass-half';
 
-
                 bloque.className = 'tramite-requisito-item';
+                if (esFormularioDespacho) {
+                    bloque.dataset.despachoRequisitoIndex = String(index);
+                }
                 bloque.innerHTML = `
                     <span class="tramite-requisito-number">${index + 1}</span>
 
@@ -971,7 +1035,7 @@
                                     </button>
                                 </div>
                             </div>
-                        ` : `
+                        ` : esFormularioDespacho ? '' : `
                             <div class="tramite-evidencia-pendiente">
                                 <span>${escaparHtml(textoEvidenciaTramite(codigoEvidencia))}</span>
                             </div>
@@ -993,6 +1057,35 @@
                 }
 
                 contenedorRequisitos.appendChild(bloque);
+
+                if (esFormularioDespacho) {
+                    const apiFormularioDespacho = window.FormularioDespachoAduanero;
+                    const seccionFormulario = document.createElement('section');
+                    seccionFormulario.className = 'tramite-requisito-formulario-detalle';
+                    seccionFormulario.setAttribute('aria-label', 'Formulario de despacho aduanero');
+
+                    try {
+                        if (typeof apiFormularioDespacho?.render !== 'function') {
+                            throw new Error('El módulo del formulario de despacho no está disponible.');
+                        }
+
+                        seccionFormulario.innerHTML = apiFormularioDespacho.render(
+                            index,
+                            requisito.id_requisito_tipo_certificado,
+                            beneficiarioSelect?.value || ''
+                        );
+                        contenedorRequisitos.appendChild(seccionFormulario);
+                        apiFormularioDespacho.preparar?.(seccionFormulario.querySelector('[data-despacho-formulario]'));
+                    } catch (error) {
+                        console.error('No se pudo mostrar el formulario de despacho aduanero.', error);
+                        seccionFormulario.innerHTML = `
+                            <div class="tramite-requisitos-empty" role="alert">
+                                No se pudo mostrar el formulario de despacho aduanero.
+                            </div>
+                        `;
+                        contenedorRequisitos.appendChild(seccionFormulario);
+                    }
+                }
             });
 
             actualizarProgresoDocumentos();
@@ -1010,6 +1103,8 @@
             renderRequisitos();
         });
 
+        document.addEventListener('despacho:actualizado', actualizarProgresoDocumentos);
+
         // Estado inicial del formulario al abrir la pagina.
         setTimeout(() => {
             pintarSelectorTramite(selectorBeneficiario, beneficiarioSelect?.value || '');
@@ -1017,7 +1112,12 @@
             pintarSelectorTramite(selectorTipoCertificado, tipoSelect?.value || '');
             cargarTramitadoresDelBeneficiario();
             cargarTiposCertificadosDelBeneficiario();
-            renderRequisitos();
         }, 50);
-    });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', iniciarFormularioTramite, { once: true });
+    } else {
+        iniciarFormularioTramite();
+    }
 </script>

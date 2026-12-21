@@ -31,10 +31,6 @@ class TipoEvidenciaTable extends DataTableComponent
                 ->sortable()
                 ->searchable(),
 
-            Column::make("Descripción", "descripcion")
-                ->sortable()
-                ->searchable(),
-
             Column::make("Peso máximo (MB)", "tamanio_maximo_mb")
                 ->sortable(),
 

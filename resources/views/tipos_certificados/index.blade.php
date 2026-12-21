@@ -29,12 +29,21 @@
 
         .tipos-certificados-tabla th,
         .tipos-certificados-tabla td {
-            padding-top: 10px !important;
-            padding-bottom: 10px !important;
+            padding-top: 7px !important;
+            padding-bottom: 7px !important;
             vertical-align: middle;
             white-space: normal !important;
             word-break: normal;
             overflow-wrap: break-word;
+            line-height: 1.3;
+        }
+
+        .tipos-certificados-tabla th {
+            font-size: 11px !important;
+        }
+
+        .tipos-certificados-tabla td {
+            font-size: 13px !important;
         }
 
         .tipos-certificados-tabla th:first-child,
@@ -85,6 +94,114 @@
             justify-content: center;
             gap: 8px;
             white-space: nowrap;
+        }
+
+        .tipos-certificados-acciones > a,
+        .tipos-certificados-acciones > button {
+            min-height: 28px;
+            padding: 4px 9px !important;
+            font-size: 12px !important;
+            line-height: 1.1;
+        }
+
+        /* En pantallas pequeñas, presenta cada certificado como una tarjeta legible. */
+        @media (max-width: 760px) {
+            .tipos-certificados-tabla {
+                overflow-x: visible;
+            }
+
+            .tipos-certificados-tabla table {
+                width: 100%;
+                min-width: 0;
+                table-layout: auto;
+                border-collapse: separate;
+                border-spacing: 0 8px;
+            }
+
+            .tipos-certificados-tabla thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+                clip-path: inset(50%);
+            }
+
+            .tipos-certificados-tabla tbody,
+            .tipos-certificados-tabla tbody tr {
+                display: block;
+                width: 100%;
+            }
+
+            .tipos-certificados-tabla tbody tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                overflow: hidden;
+                border: 1px solid #dbe4ee;
+                border-radius: 10px;
+                background: #fff;
+                box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+            }
+
+            .tipos-certificados-tabla td {
+                display: grid;
+                grid-template-columns: minmax(65px, 0.65fr) minmax(0, 1.35fr);
+                align-items: start;
+                gap: 8px;
+                width: auto !important;
+                min-width: 0 !important;
+                padding: 8px !important;
+                border-bottom: 1px solid #edf1f5;
+                text-align: left !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                font-size: 12px !important;
+            }
+
+            .tipos-certificados-tabla td::before {
+                color: #64748b;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.03em;
+                text-transform: uppercase;
+            }
+
+            .tipos-certificados-tabla td:nth-child(1)::before { content: 'ID'; }
+            .tipos-certificados-tabla td:nth-child(2)::before { content: 'Nombre'; }
+            .tipos-certificados-tabla td:nth-child(3)::before { content: 'Estado'; }
+            .tipos-certificados-tabla td:nth-child(4)::before { content: 'Acciones'; }
+
+            .tipos-certificados-tabla td:last-child {
+                grid-column: 1 / -1;
+                align-items: center;
+                border-bottom: 0;
+            }
+
+            .tipos-certificados-tabla td:nth-child(3) .tabla-chip {
+                margin: 0;
+                justify-self: start;
+            }
+
+            .tipos-certificados-acciones {
+                justify-content: flex-start;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .tipos-certificados-acciones > a,
+            .tipos-certificados-acciones > button {
+                min-height: 26px;
+                padding: 3px 8px !important;
+                font-size: 11px !important;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .tipos-certificados-tabla tbody tr {
+                grid-template-columns: minmax(0, 1fr);
+            }
         }
 
     </style>
