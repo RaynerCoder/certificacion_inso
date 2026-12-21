@@ -3,7 +3,7 @@
     ['name' => $tituloPagina, 'href' => route('seguimientos_tramites_registrados_funcionario')],
 ]">
     @php
-        // Esta pantalla consulta solo los trámites creados por el usuario interno que inició sesión.
+        // Esta pantalla incluye los trámites del usuario y los de sus áreas autorizadas.
         $bandeja = 'registrados';
     @endphp
 

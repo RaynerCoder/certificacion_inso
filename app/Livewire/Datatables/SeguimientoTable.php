@@ -1181,10 +1181,34 @@ class SeguimientoTable extends DataTableComponent
                     ->orWhereHas('seguimientos', fn (Builder $asignados) => $asignados->where('id_usuario_siguiente', $usuario->id)))));
     }
 
-    // Trámites registrados por cualquiera dentro de las áreas autorizadas del usuario.
+    // Incluye lo que registró el usuario y los demás trámites de sus áreas autorizadas.
     private function filtrarTramitesRegistradosPorArea(Builder $query): Builder
     {
-        return $this->filtrarPorAreasResponsables($query);
+        $usuario = auth()->user();
+
+        if (! $usuario) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $idsAreas = app(AccesoAreasFuncionarioService::class)->idsAreasVisibles($usuario);
+
+        // Administradores conservan el acceso global de esta bandeja.
+        if ($idsAreas === null) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $visibles) use ($usuario, $idsAreas) {
+            // El funcionario puede seguir viendo los trámites que registró aunque
+            // el tipo de certificado no pertenezca a sus áreas habituales.
+            $visibles->whereHas('certificado', fn (Builder $certificado) =>
+                $certificado->where('id_usuario_registro', $usuario->id));
+
+            // Los demás trámites siguen limitados a las áreas autorizadas.
+            if ($idsAreas !== []) {
+                $visibles->orWhereHas('certificado.tipoCertificado', fn (Builder $tipo) =>
+                    $tipo->whereIn('id_area', $idsAreas));
+            }
+        });
     }
 
     // Trámites para atender: muestra la asignación abierta más reciente dirigida al usuario actual.

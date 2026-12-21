@@ -83,11 +83,11 @@ class SeguimientoController extends Controller
                 'requiere_funcionario' => false,
             ],
 
-            // Menú: Trámites registrados. Solo muestra los trámites creados por el funcionario actual.
+            // Menú: Trámites registrados. Incluye los trámites propios y los de sus áreas autorizadas.
             $request->routeIs('seguimientos_tramites_registrados_funcionario') => [
                 'bandeja' => 'registrados',
                 'titulo' => 'Trámites registrados',
-                'descripcion' => 'Consulte los trámites según las áreas autorizadas de su usuario.',
+                'descripcion' => 'Consulte los trámites que registró y los de sus áreas autorizadas.',
                 'vista' => 'seguimientos_certificados.tramites_registrados_funcionario.index',
                 'requiere_funcionario' => true,
             ],
