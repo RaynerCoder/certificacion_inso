@@ -91,8 +91,8 @@ class PagoTable extends DataTableComponent
                 ->sortable()
                 ->searchable(),
 
-            Column::make('Estado')
-                ->label(fn (Pago $fila) => $fila->fecha_validacion ? 'Confirmado' : 'Pendiente'),
+            Column::make('Estado', 'fecha_validacion')
+                ->format(fn ($fechaValidacion) => $fechaValidacion ? 'Confirmado' : 'Pendiente'),
 
             Column::make('Acciones')
                 ->label(fn (Pago $fila) => view('pagos.accion', [
@@ -123,8 +123,8 @@ class PagoTable extends DataTableComponent
                 ->format(fn ($valor) => number_format((float) $valor, 2, ',', '.') . ' Bs.')
                 ->sortable(),
 
-            Column::make('Estado del pago')
-                ->label(fn (Pago $fila) => $fila->fecha_validacion ? 'Confirmado' : 'Pendiente'),
+            Column::make('Estado del pago', 'fecha_validacion')
+                ->format(fn ($fechaValidacion) => $fechaValidacion ? 'Confirmado' : 'Pendiente'),
 
             Column::make('Estado del QR')
                 ->label(fn (Pago $fila) => $this->estadoQr($fila)),
