@@ -10,6 +10,8 @@ class NotificacionTramite extends Model
 {
     use Auditable, SoftDeletes;
 
+    public const TITULO_PAGO_CONFIRMADO_OPENBCB = 'Pago confirmado por OpenBCB';
+
     protected $table = 'notificaciones_tramites';
 
     protected $fillable = [
@@ -25,6 +27,24 @@ class NotificacionTramite extends Model
     protected $casts = [
         'fecha_visto' => 'datetime',
     ];
+
+    /**
+     * Clasifica avisos existentes para presentarlos de forma consistente en la campana.
+     * La categoria se deriva del titulo para reutilizar la tabla actual sin agregar columnas.
+     */
+    public function categoriaPresentacion(): string
+    {
+        if ($this->esPagoConfirmadoOpenBcb()) {
+            return 'pago_openbcb';
+        }
+
+        return $this->id_certificado ? 'tramite' : 'tramitador';
+    }
+
+    public function esPagoConfirmadoOpenBcb(): bool
+    {
+        return trim((string) $this->titulo) === self::TITULO_PAGO_CONFIRMADO_OPENBCB;
+    }
 
     /**
      * Prepara los datos visibles del solicitante y de la persona que hizo el envío.

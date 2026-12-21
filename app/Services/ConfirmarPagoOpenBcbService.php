@@ -37,6 +37,7 @@ class ConfirmarPagoOpenBcbService
         return DB::transaction(function () use (
             $pagoOpenBcb,
             $importeOrden,
+            $monedaOrden,
             $ordenOpenBcb,
             $datosOrden
         ): bool {
@@ -80,7 +81,11 @@ class ConfirmarPagoOpenBcbService
                 }
 
                 if ($certificado->estado === 'PAGADO') {
-                    $this->registrarRevisionPosteriorAlPago($certificado);
+                    $this->registrarRevisionPosteriorAlPago(
+                        $certificado,
+                        (float) $importeOrden,
+                        $monedaOrden
+                    );
                 }
             }
 
@@ -89,8 +94,11 @@ class ConfirmarPagoOpenBcbService
     }
 
     // Cierra la espera de pago y crea una nueva etapa EN_REVISION.
-    private function registrarRevisionPosteriorAlPago(Certificado $certificado): void
-    {
+    private function registrarRevisionPosteriorAlPago(
+        Certificado $certificado,
+        float $importeConfirmado,
+        string $monedaConfirmada
+    ): void {
         $seguimientoPago = Seguimiento::query()
             ->where('id_certificado', $certificado->id)
             ->where('estado', 'PENDIENTE_PAGO')
@@ -141,11 +149,25 @@ class ConfirmarPagoOpenBcbService
                 'id_usuario_destino' => $usuarioReceptor->id,
                 'id_usuario_emisor' => null,
                 'id_certificado' => $certificado->id,
-                'titulo' => 'Trámite listo para revisión',
-                'mensaje' => 'OpenBCB confirmó el pago. El trámite pasó a revisión.',
+                'titulo' => NotificacionTramite::TITULO_PAGO_CONFIRMADO_OPENBCB,
+                'mensaje' => $this->mensajePagoConfirmado(
+                    $importeConfirmado,
+                    $monedaConfirmada
+                ),
                 'estado' => 'ACTIVO',
             ]);
         }
+    }
+
+    /**
+     * Prepara el texto corto que verá el responsable en la notificación de pago.
+     */
+    private function mensajePagoConfirmado(float $importe, string $moneda): string
+    {
+        $importeVisible = number_format($importe, 2, ',', '.');
+        $monedaVisible = strtoupper(trim($moneda));
+
+        return "Pago confirmado: {$importeVisible} {$monedaVisible}. El trámite está listo para revisión.";
     }
 
     // Busca al funcionario receptor configurado y activo para el tipo de certificado.

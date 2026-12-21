@@ -53,10 +53,22 @@ class OpenBcbPagoController extends Controller
             ->sortByDesc('id')
             ->first();
 
+        // El regreso debe apuntar a una bandeja que la cuenta actual pueda abrir.
+        $puedeVerTramitesRegistrados = $solicitud->user()?->puede(
+            'seguimientos_tramite.registrados'
+        ) ?? false;
+        $rutaRetornoPago = $puedeVerTramitesRegistrados
+            ? 'seguimientos_tramites_registrados_funcionario'
+            : 'seguimientos_mis_tramites_beneficiario';
+
         $datosVista = [
             'certificado' => $certificado,
             'pago' => $pago,
             'ultimoQrOpenBcb' => $qrMasReciente,
+            'urlRetornoPago' => route($rutaRetornoPago),
+            'nombreBandejaRetornoPago' => $puedeVerTramitesRegistrados
+                ? 'Trámites registrados'
+                : 'Mis trámites',
         ];
 
         if ($solicitud->boolean('modal')) {

@@ -682,7 +682,8 @@ class SeguimientoController extends Controller
             ->get()
             ->map(function ($notificacion) use ($request) {
                 $certificado = $notificacion->certificado;
-                $esValidacionTramitador = ! $certificado;
+                $categoriaNotificacion = $notificacion->categoriaPresentacion();
+                $esValidacionTramitador = $categoriaNotificacion === 'tramitador';
                 $presentacion = $notificacion->datosPresentacion();
                 $esSolicitante = $certificado
                     && $this->gestionTramitadores->usuarioPuedeConsultarTramite($request->user(), $certificado);
@@ -695,7 +696,7 @@ class SeguimientoController extends Controller
                     'titulo' => $notificacion->titulo,
                     'mensaje' => $notificacion->mensaje ?? '',
                     'codigo' => $certificado ? '#'.$certificado->id : '',
-                    'categoria' => $esValidacionTramitador ? 'tramitador' : 'tramite',
+                    'categoria' => $categoriaNotificacion,
                     'tipo' => $esValidacionTramitador ? 'Validación de tramitador' : ($certificado?->tipoCertificado?->nombre ?? 'Trámite'),
                     'beneficiario' => $esValidacionTramitador
                         ? ($notificacion->mensaje ?: 'Solicitud de tramitador')
@@ -708,9 +709,12 @@ class SeguimientoController extends Controller
                         'VISTO' => 'Pendiente',
                         default => 'Nueva',
                     },
-                    'accion' => $esValidacionTramitador
-                        ? 'Ver tramitadores'
-                        : ($esAtendida ? 'Ver trámite' : 'Atender solicitud'),
+                    'accion' => match (true) {
+                        $esValidacionTramitador => 'Ver tramitadores',
+                        $esAtendida => 'Ver trámite',
+                        $categoriaNotificacion === 'pago_openbcb' => 'Revisar trámite',
+                        default => 'Atender solicitud',
+                    },
                     'quien_envia' => $presentacion['enviado_por'],
                     'quien_envia_detalle' => $presentacion['actua_como'],
                     'atendida_por' => $datosAtencion['nombre'] ?? null,

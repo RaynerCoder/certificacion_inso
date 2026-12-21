@@ -1,5 +1,5 @@
 <x-admin-layout title="Pago del trámite | Certificador" :breadcrumbs="[
-    ['name' => 'Mis trámites', 'href' => route('seguimientos_mis_tramites_beneficiario')],
+    ['name' => $nombreBandejaRetornoPago, 'href' => $urlRetornoPago],
     ['name' => 'Pago del trámite'],
 ]">
     @include('seguimientos_certificados.pago_tramite.estilos')

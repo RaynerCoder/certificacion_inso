@@ -31,7 +31,7 @@
         </div>
 
         <button type="button" class="pago-modal-close" data-cerrar-modal-pago
-            data-url-retorno="{{ route('seguimientos_mis_tramites_beneficiario') }}"
+            data-url-retorno="{{ $urlRetornoPago }}"
             title="Cerrar" aria-label="Cerrar pago">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>

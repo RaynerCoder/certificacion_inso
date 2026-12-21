@@ -195,6 +195,7 @@
                                 <div class="mt-1 flex flex-wrap gap-2 text-[10px] font-bold">
                                     <span class="rounded-full bg-green-100 px-2 py-0.5 text-green-700">Trámite</span>
                                     <span class="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700">Tramitador</span>
+                                    <span class="rounded-full bg-violet-100 px-2 py-0.5 text-violet-700">Pago OpenBCB</span>
                                 </div>
                                 <span id="tramiteNotificationSummary" class="mt-1 block text-[11px] font-semibold text-slate-500">
                                     {{ $notificacionesPendientes }} pendientes · {{ $notificacionesAtendidas }} atendidas
@@ -217,7 +218,9 @@
                             @forelse ($notificacionesTramites as $notificacion)
                                 @php
                                     $certificadoNotificacion = $notificacion->certificado;
-                                    $esValidacionTramitador = ! $certificadoNotificacion;
+                                    $categoriaNotificacion = $notificacion->categoriaPresentacion();
+                                    $esPagoOpenBcb = $categoriaNotificacion === 'pago_openbcb';
+                                    $esValidacionTramitador = $categoriaNotificacion === 'tramitador';
                                     $presentacionNotificacion = $notificacion->datosPresentacion();
                                     $estadoNotificacion = mb_strtoupper((string) $notificacion->estado);
                                     $esNotificacionAtendida = $estadoNotificacion === 'ATENDIDA';
@@ -252,12 +255,25 @@
                                         'VISTO' => 'notificacion-pendiente',
                                         default => 'notificacion-nueva',
                                     };
-                                    $claseNotificacion = trim(($esValidacionTramitador ? 'notificacion-tramitador ' : '').$claseEstadoNotificacion);
+                                    $clasesCategoriaNotificacion = match ($categoriaNotificacion) {
+                                        'pago_openbcb' => 'notificacion-pago-openbcb ',
+                                        'tramitador' => 'notificacion-tramitador ',
+                                        default => '',
+                                    };
+                                    $claseNotificacion = trim($clasesCategoriaNotificacion.$claseEstadoNotificacion);
+                                    $textoBotonNotificacion = match (true) {
+                                        $esValidacionTramitador => 'Ver tramitadores',
+                                        $esNotificacionAtendida => 'Ver trámite',
+                                        $esPagoOpenBcb => 'Revisar trámite',
+                                        default => 'Atender solicitud',
+                                    };
                                     $claseBotonNotificacion = $esNotificacionAtendida
                                         ? 'notificacion-boton-atendida'
-                                        : ($esValidacionTramitador
+                                        : ($esPagoOpenBcb
+                                            ? 'bg-violet-700 hover:bg-violet-800 text-white'
+                                            : ($esValidacionTramitador
                                             ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                            : 'bg-green-600 hover:bg-green-700 text-white');
+                                            : 'bg-green-600 hover:bg-green-700 text-white'));
                                     $claseChipEstadoNotificacion = match ($estadoNotificacion) {
                                         'ATENDIDA' => 'bg-emerald-100 text-emerald-700',
                                         'VISTO' => 'bg-amber-100 text-amber-700',
@@ -278,7 +294,10 @@
                                             {{ $etiquetaEstadoNotificacion }}
                                         </span>
                                     </div>
-                                    @if ($esValidacionTramitador)
+                                    @if ($esPagoOpenBcb)
+                                        <p class="mt-1 text-xs font-semibold text-violet-800">Pago confirmado</p>
+                                        <p class="text-xs text-slate-600">{{ $notificacion->mensaje }}</p>
+                                    @elseif ($esValidacionTramitador)
                                         <p class="mt-1 text-xs font-semibold text-slate-600">Validación de tramitador</p>
                                         <p class="text-xs text-slate-500">{{ $notificacion->mensaje }}</p>
                                     @else
@@ -304,10 +323,12 @@
                                         <p class="mt-1 text-xs font-semibold text-slate-600">
                                             Fecha: {{ $fechaNotificacion }}
                                         </p>
-                                        <p class="text-xs text-slate-500">
-                                            Envía: <span class="font-semibold text-slate-700">{{ $presentacionNotificacion['enviado_por'] }}</span>
-                                            <span class="block">Actúa como: {{ $presentacionNotificacion['actua_como'] }}</span>
-                                        </p>
+                                        @unless ($esPagoOpenBcb)
+                                            <p class="text-xs text-slate-500">
+                                                Envía: <span class="font-semibold text-slate-700">{{ $presentacionNotificacion['enviado_por'] }}</span>
+                                                <span class="block">Actúa como: {{ $presentacionNotificacion['actua_como'] }}</span>
+                                            </p>
+                                        @endunless
                                         @if ($estadoNotificacion === 'VISTO' && $notificacion->fecha_visto)
                                             <p class="mt-1 text-[11px] font-semibold text-amber-700">
                                                 Vista: {{ $notificacion->fecha_visto->format('d/m/Y H:i') }}
@@ -317,7 +338,7 @@
                                     <button type="button"
                                         class="tramite-notification-open mt-2 inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-black {{ $claseBotonNotificacion }}">
                                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                        {{ $esValidacionTramitador ? 'Ver tramitadores' : ($esNotificacionAtendida ? 'Ver trámite' : 'Atender solicitud') }}
+                                        {{ $textoBotonNotificacion }}
                                     </button>
                                 </div>
                             @empty
@@ -505,26 +526,35 @@
         function plantillaNotificacion(notificacion) {
             const referencia = [notificacion.codigo, notificacion.tipo].filter(Boolean).join(' - ');
             const esValidacionTramitador = notificacion.categoria === 'tramitador';
+            const esPagoOpenBcb = notificacion.categoria === 'pago_openbcb';
             const estado = String(notificacion.estado_notificacion || 'activo').toLowerCase();
             const esAtendida = estado === 'atendida';
             const claseEstado = estado === 'atendida'
                 ? 'notificacion-atendida'
                 : (estado === 'visto' ? 'notificacion-pendiente' : 'notificacion-nueva');
-            const claseNotificacion = `${esValidacionTramitador ? 'notificacion-tramitador ' : ''}${claseEstado}`;
+            const claseCategoria = esPagoOpenBcb
+                ? 'notificacion-pago-openbcb '
+                : (esValidacionTramitador ? 'notificacion-tramitador ' : '');
+            const claseNotificacion = `${claseCategoria}${claseEstado}`;
             const claseChip = estado === 'atendida'
                 ? 'bg-emerald-100 text-emerald-700'
                 : (estado === 'visto' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700');
             const claseBoton = esAtendida
                 ? 'notificacion-boton-atendida'
-                : (esValidacionTramitador
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                    : 'bg-green-600 hover:bg-green-700 text-white');
+                : (esPagoOpenBcb
+                    ? 'bg-violet-700 hover:bg-violet-800 text-white'
+                    : (esValidacionTramitador
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                        : 'bg-green-600 hover:bg-green-700 text-white'));
             const datosSolicitante = esValidacionTramitador
                 ? `<p class="text-xs text-slate-500">${escaparHtml(notificacion.etiqueta_relacion || 'Solicitud')}: ${escaparHtml(notificacion.beneficiario || 'Sin dato')}</p>`
                 : `
                     <p class="text-xs text-slate-500">Tipo: <span class="font-semibold text-slate-700">${escaparHtml(notificacion.tipo_solicitante || 'Sin dato')}</span></p>
                     <p class="text-xs text-slate-500">Solicitante: <span class="font-semibold text-slate-700">${escaparHtml(notificacion.beneficiario || 'Sin dato')}</span></p>
                 `;
+            const detallePago = esPagoOpenBcb
+                ? `<p class="mt-1 text-xs font-semibold text-violet-800">Pago confirmado</p><p class="text-xs text-slate-600">${escaparHtml(notificacion.mensaje || '')}</p>`
+                : '';
             const detalleEstado = esAtendida
                 ? `
                     <p class="mt-1 text-xs text-slate-500">Atendida por: <span class="font-semibold text-slate-700">${escaparHtml(notificacion.atendida_por || 'Sin dato')}</span></p>
@@ -532,10 +562,10 @@
                 `
                 : `
                     <p class="mt-1 text-xs font-semibold text-slate-600">Fecha: ${escaparHtml(notificacion.fecha || 'Sin fecha')}</p>
-                    <p class="text-xs text-slate-500">
+                    ${esPagoOpenBcb ? '' : `<p class="text-xs text-slate-500">
                         Envía: <span class="font-semibold text-slate-700">${escaparHtml(notificacion.quien_envia || 'Sin remitente')}</span>
                         <span class="block">Actúa como: ${escaparHtml(notificacion.quien_envia_detalle || 'Sin dato')}</span>
-                    </p>
+                    </p>`}
                     ${estado === 'visto' && notificacion.fecha_visto
                         ? `<p class="mt-1 text-[11px] font-semibold text-amber-700">Vista: ${escaparHtml(notificacion.fecha_visto)}</p>`
                         : ''}
@@ -552,6 +582,7 @@
                         </span>
                     </div>
                     <p class="mt-1 text-xs font-semibold text-slate-600">${escaparHtml(referencia || 'Notificación')}</p>
+                    ${detallePago}
                     ${datosSolicitante}
                     ${detalleEstado}
                     <button type="button"

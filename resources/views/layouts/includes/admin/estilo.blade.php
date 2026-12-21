@@ -266,6 +266,12 @@
         border-left: 4px solid #3b82f6;
     }
 
+    /* Identifica los pagos ya confirmados por OpenBCB en la campana. */
+    .tramite-notification-item.notificacion-pago-openbcb {
+        border-left: 4px solid #7c3aed !important;
+        background-color: #f5f3ff !important;
+    }
+
     /* El estado se reconoce sin depender solo del texto del boton. */
     .tramite-notification-item.notificacion-nueva {
         background-color: rgba(236, 253, 245, .72);
