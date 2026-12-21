@@ -28,11 +28,18 @@ class OpenBcbNotificacionController extends Controller
         $tokenRecibido = trim(
             (string) $solicitud->bearerToken()
         );
+        $requiereToken = (bool) config(
+            'services.openbcb.notification.require_token',
+            true
+        );
 
         if (
-            $tokenEsperado === ''
-            || $tokenRecibido === ''
-            || ! hash_equals($tokenEsperado, $tokenRecibido)
+            $requiereToken
+            && (
+                $tokenEsperado === ''
+                || $tokenRecibido === ''
+                || ! hash_equals($tokenEsperado, $tokenRecibido)
+            )
         ) {
             return response()->json([
                 'finalizado' => false,

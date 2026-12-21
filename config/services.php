@@ -81,6 +81,8 @@ return [
 
         'notification' => [
             'token' => env('OPENBCB_NOTIFICACION_TOKEN'),
+            // Permite omitir temporalmente el Bearer entrante sin quitar la validación del pago con OpenBCB.
+            'require_token' => env('OPENBCB_NOTIFICACION_REQUIERE_TOKEN', true),
         ],
     ],
 
