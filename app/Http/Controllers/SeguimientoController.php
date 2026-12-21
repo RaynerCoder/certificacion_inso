@@ -412,6 +412,7 @@ class SeguimientoController extends Controller
             'id_cliente' => $certificado->id_persona_beneficiario,
             'id_funcionario' => null,
             'fecha_validacion' => null,
+            'estado' => Pago::ESTADO_POR_PAGAR,
             'factura' => null,
         ]);
 

@@ -103,9 +103,9 @@
                     <dd class="mt-1 break-words text-sm font-medium text-slate-800">{{ filled($pago->factura) ? $pago->factura : 'No registrada' }}</dd>
                 </div>
                 <div class="border-b border-slate-100 py-3">
-                    <dt class="text-xs font-semibold uppercase text-slate-500">Confirmación del pago</dt>
-                    <dd class="mt-1 break-words text-sm font-medium {{ $pago->fecha_validacion ? 'text-emerald-700' : 'text-amber-700' }}">
-                        {{ $pago->fecha_validacion ? 'Pago confirmado el ' . $mostrarFechaHora($pago->fecha_validacion) : 'Pendiente' }}
+                    <dt class="text-xs font-semibold uppercase text-slate-500">Estado del pago</dt>
+                    <dd class="mt-1 break-words text-sm font-medium {{ $pago->estado === \App\Models\Pago::ESTADO_PAGADO ? 'text-emerald-700' : 'text-amber-700' }}">
+                        {{ $pago->fecha_validacion ? $pago->etiquetaEstadoPago() . ' el ' . $mostrarFechaHora($pago->fecha_validacion) : $pago->etiquetaEstadoPago() }}
                     </dd>
                 </div>
             </dl>
@@ -173,7 +173,7 @@
                                 </div>
                                 <div>
                                     <dt class="text-xs font-semibold uppercase text-slate-500">Estado del QR</dt>
-                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $qr->estadoParaPago($pago) }}</dd>
+                                    <dd class="mt-1 text-sm font-medium text-slate-800">{{ $qr->etiquetaEstado() }}</dd>
                                 </div>
                                 <div>
                                     <dt class="text-xs font-semibold uppercase text-slate-500">Vencimiento</dt>

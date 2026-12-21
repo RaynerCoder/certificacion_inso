@@ -25,6 +25,8 @@ return new class extends Migration
             $table->string('cod_moneda', 3);
             $table->string('cuenta_destino', 100);
             $table->dateTime('fecha_vencimiento')->nullable();
+            // Estado propio del QR dentro del flujo de pagos OpenBCB.
+            $table->string('estado', 20)->default('VIGENTE');
             $table->text('glosa')->nullable();
             $table->boolean('unico_uso')->default(true);
             $table->json('datos_solicitud')->nullable();

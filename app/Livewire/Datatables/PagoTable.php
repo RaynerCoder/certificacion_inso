@@ -91,8 +91,9 @@ class PagoTable extends DataTableComponent
                 ->sortable()
                 ->searchable(),
 
-            Column::make('Estado', 'fecha_validacion')
-                ->format(fn ($fechaValidacion) => $fechaValidacion ? 'Confirmado' : 'Pendiente'),
+            Column::make('Estado', 'estado')
+                ->format(fn ($estado, Pago $fila) => $fila->etiquetaEstadoPago())
+                ->sortable(),
 
             Column::make('Acciones')
                 ->label(fn (Pago $fila) => view('pagos.accion', [
@@ -123,8 +124,9 @@ class PagoTable extends DataTableComponent
                 ->format(fn ($valor) => number_format((float) $valor, 2, ',', '.') . ' Bs.')
                 ->sortable(),
 
-            Column::make('Estado del pago', 'fecha_validacion')
-                ->format(fn ($fechaValidacion) => $fechaValidacion ? 'Confirmado' : 'Pendiente'),
+            Column::make('Estado del pago', 'estado')
+                ->format(fn ($estado, Pago $fila) => $fila->etiquetaEstadoPago())
+                ->sortable(),
 
             Column::make('Estado del QR')
                 ->label(fn (Pago $fila) => $this->estadoQr($fila)),
@@ -142,20 +144,16 @@ class PagoTable extends DataTableComponent
         ];
     }
 
-    // Indica si el último QR del pago está vigente, vencido o ya se utilizó.
+    // Muestra el estado guardado del último QR relacionado al pago.
     private function estadoQr(Pago $pago): string
     {
-        if ($pago->fecha_validacion) {
-            return 'Utilizado';
-        }
-
         $ultimoQr = $this->ultimoQr($pago);
 
         if (! $ultimoQr) {
             return 'Sin QR';
         }
 
-        return $ultimoQr->estadoParaPago($pago);
+        return $ultimoQr->etiquetaEstado();
     }
 
     // Devuelve el QR más reciente relacionado con el pago.

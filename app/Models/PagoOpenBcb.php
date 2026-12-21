@@ -10,6 +10,10 @@ class PagoOpenBcb extends Model
 {
     use SoftDeletes, Auditable;
 
+    public const ESTADO_VIGENTE = 'VIGENTE';
+    public const ESTADO_UTILIZADO = 'UTILIZADO';
+    public const ESTADO_VENCIDO = 'VENCIDO';
+
     protected $table = 'pagos_openbcb';
 
     // Datos del QR que Laravel puede guardar al crear o actualizar el registro.
@@ -20,6 +24,7 @@ class PagoOpenBcb extends Model
         'cod_moneda',
         'cuenta_destino',
         'fecha_vencimiento',
+        'estado',
         'glosa',
         'unico_uso',
         'datos_solicitud',
@@ -48,17 +53,44 @@ class PagoOpenBcb extends Model
         );
     }
 
-    // Determina si este QR está disponible, vencido o ya fue utilizado para confirmar el pago.
-    public function estadoParaPago(Pago $pago): string
+    // Persiste el vencimiento cuando un QR vigente ya pasó su fecha límite.
+    public function sincronizarVencimiento(): void
     {
-        if ($pago->fecha_validacion) {
-            return 'Utilizado';
+        if (
+            $this->estado !== self::ESTADO_VIGENTE
+            || ! $this->fecha_vencimiento
+            || $this->fecha_vencimiento->isFuture()
+        ) {
+            return;
         }
 
-        if (! $this->fecha_vencimiento) {
-            return 'Sin vencimiento';
+        $actualizados = static::query()
+            ->whereKey($this->getKey())
+            ->where('estado', self::ESTADO_VIGENTE)
+            ->whereNotNull('fecha_vencimiento')
+            ->where('fecha_vencimiento', '<=', now())
+            ->update([
+                'estado' => self::ESTADO_VENCIDO,
+                'updated_at' => now(),
+            ]);
+
+        if ($actualizados > 0) {
+            $this->estado = self::ESTADO_VENCIDO;
+            return;
         }
 
-        return $this->fecha_vencimiento->isFuture() ? 'Vigente' : 'Vencido';
+        $this->estado = static::query()->whereKey($this->getKey())->value('estado');
+    }
+
+    // Devuelve la etiqueta del estado almacenado del QR.
+    public function etiquetaEstado(): string
+    {
+        $this->sincronizarVencimiento();
+
+        return match ($this->estado) {
+            self::ESTADO_UTILIZADO => 'Utilizado',
+            self::ESTADO_VENCIDO => 'Vencido',
+            default => 'Vigente',
+        };
     }
 }

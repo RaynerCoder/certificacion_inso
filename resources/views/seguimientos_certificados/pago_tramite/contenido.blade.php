@@ -54,7 +54,7 @@
                     <dd>
                         <span class="pago-status {{ $pagoConfirmado ? 'is-confirmed' : '' }}">
                             <i class="fa-solid {{ $pagoConfirmado ? 'fa-circle-check' : 'fa-clock' }}" aria-hidden="true"></i>
-                            {{ $pagoConfirmado ? 'Pago confirmado' : 'Pago pendiente' }}
+                            {{ $pago->etiquetaEstadoPago() }}
                         </span>
                     </dd>
                 </div>
@@ -112,7 +112,7 @@
             @if ($pagoConfirmado)
                 <div class="pago-confirmed" role="status">
                     <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-                    <strong>Pago confirmado</strong>
+                    <strong>Pagado</strong>
                     <p>La operación fue validada. El trámite puede continuar con su proceso.</p>
                 </div>
             @else

@@ -10,6 +10,9 @@ class Pago extends Model
 {
     use SoftDeletes, Auditable;
 
+    public const ESTADO_POR_PAGAR = 'POR_PAGAR';
+    public const ESTADO_PAGADO = 'PAGADO';
+
     protected $table = 'pagos';
     
     protected $fillable = [
@@ -21,12 +24,26 @@ class Pago extends Model
         'id_cliente',
         'id_funcionario',
         'fecha_validacion',
+        'estado',
         'factura',
     ];
 
     protected $casts = [
         'fecha_validacion' => 'datetime',
     ];
+
+    // Presenta los mismos estados que usa el certificado para el pago.
+    public function etiquetaEstadoPago(): string
+    {
+        $estado = $this->estado ?: ($this->fecha_validacion
+            ? self::ESTADO_PAGADO
+            : self::ESTADO_POR_PAGAR);
+
+        return match ($estado) {
+            self::ESTADO_PAGADO => 'Pagado',
+            default => 'Por pagar',
+        };
+    }
 
     public const TIPOS_PAGOS = [
         'DEPOSITO'      => 'Depósito bancario',

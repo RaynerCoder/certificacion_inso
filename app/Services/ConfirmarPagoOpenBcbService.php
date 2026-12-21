@@ -68,10 +68,20 @@ class ConfirmarPagoOpenBcbService
                 $datosOrden
             );
 
-            // Guarda la fecha de validación una sola vez.
-            if (! $pago->fecha_validacion) {
-                $pago->update(['fecha_validacion' => now()]);
+            // Guarda el estado local y conserva la primera fecha de validación.
+            $pago->estado = Pago::ESTADO_PAGADO;
+            $pago->fecha_validacion ??= now();
+
+            // Registra al funcionario que concilia desde la aplicación.
+            // Las notificaciones automáticas de OpenBCB no tienen usuario autenticado.
+            if (auth()->check() && ! $pago->id_funcionario) {
+                $pago->id_funcionario = auth()->id();
             }
+
+            $pago->save();
+
+            // El QR asociado a la orden procesada queda marcado como utilizado.
+            $pagoOpenBcb->update(['estado' => PagoOpenBcb::ESTADO_UTILIZADO]);
 
             // Actualiza los certificados relacionados y abre su revisión.
             foreach ($pago->certificados()->get() as $certificado) {

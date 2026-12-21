@@ -117,6 +117,7 @@ class PagoController extends Controller
                 'id_cliente' => $certificado->id_persona_beneficiario,
                 'id_funcionario' => auth()->id(),
                 'fecha_validacion' => now(),
+                'estado' => Pago::ESTADO_PAGADO,
                 'factura' => filled($datos['form_factura_pago'] ?? null)
                     ? trim($datos['form_factura_pago'])
                     : null,

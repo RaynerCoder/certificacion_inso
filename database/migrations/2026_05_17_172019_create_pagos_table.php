@@ -38,6 +38,9 @@ return new class extends Migration
             // Fecha de validacion del pago.
             $table->date('fecha_validacion')->nullable();
 
+            // Estado uniforme con el certificado: pendiente de pago o pagado.
+            $table->string('estado', 20)->default('POR_PAGAR');
+
             // Numero o codigo de factura asociada.
             $table->string('factura', 100)->nullable();
 

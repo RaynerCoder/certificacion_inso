@@ -89,7 +89,7 @@ class OpenBcbPagoController extends Controller
     {
         $this->validarAccesoAlPago($solicitud, $pago);
 
-        if ($pago->fecha_validacion) {
+        if ($pago->estado === Pago::ESTADO_PAGADO) {
             return response()->json([
                 'finalizado' => false,
                 'mensaje' => 'Este pago ya fue confirmado.',
@@ -222,6 +222,7 @@ class OpenBcbPagoController extends Controller
             'cod_moneda' => $datosSolicitudQr['codMoneda'],
             'cuenta_destino' => $datosSolicitudQr['cuentaDestino'],
             'fecha_vencimiento' => $datosSolicitudQr['fechaVencimiento'],
+            'estado' => PagoOpenBcb::ESTADO_VIGENTE,
             'glosa' => $datosSolicitudQr['glosa'],
             'unico_uso' => $datosSolicitudQr['unicoUso'],
             'datos_solicitud' => $datosSolicitudQr,

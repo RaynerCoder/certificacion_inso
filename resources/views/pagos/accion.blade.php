@@ -2,7 +2,7 @@
     <x-wire-button href="{{ ($vista ?? null) === 'qr' ? route('pagos_qr_show', $pago) : route('pagos_show', $pago) }}" green xs>
         Ver
     </x-wire-button>
-    @if (($vista ?? null) === 'qr' && $qr && filled($qr->codigo_qr) && !$pago->fecha_validacion)
+    @if (($vista ?? null) === 'qr' && $qr && filled($qr->codigo_qr) && $pago->estado === \App\Models\Pago::ESTADO_POR_PAGAR)
         <x-wire-button
             type="button"
             secondary
