@@ -8,6 +8,7 @@
     @endphp
 
     @include('seguimientos_certificados.estilos.bandejas')
+    @include('seguimientos_certificados.pago_tramite.estilos')
 
     <x-slot name="action">
         <x-wire-button href="{{ route('seguimientos_create') }}" blue>
@@ -26,4 +27,11 @@
             @livewire('datatables.seguimiento-table', ['bandeja' => $bandeja], key('seguimientos-' . $bandeja))
         </div>
     </section>
+
+    {{-- El pago se abre dentro de esta bandeja y permite retomarlo sin salir de ella. --}}
+    <dialog id="modalPagoTramite" class="pago-dialog" aria-label="Pago del trámite">
+        <div data-modal-pago-contenido></div>
+    </dialog>
+
+    @include('seguimientos_certificados.pago_tramite.script')
 </x-admin-layout>
