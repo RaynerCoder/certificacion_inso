@@ -727,7 +727,9 @@ class SeguimientoController extends Controller
                         : ($certificado
                         ? route('certificados_show', [
                             'certificado' => $certificado,
-                            'bandeja' => $esSolicitante ? 'enviadas' : 'recibidas',
+                            'bandeja' => $categoriaNotificacion === 'pago_openbcb'
+                                ? 'recibidas'
+                                : ($esSolicitante ? 'enviadas' : 'recibidas'),
                         ])
                         : ($esSolicitante ? route('seguimientos_mis_tramites_beneficiario') : route('seguimientos_index'))),
                     'fecha' => $notificacion->created_at?->format('d/m/Y H:i') ?? 'Sin fecha',

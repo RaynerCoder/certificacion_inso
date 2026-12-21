@@ -417,9 +417,9 @@
                             confirmButtonColor: '#0f766e',
                         });
 
-                        if (pagoConfirmado) {
-                            window.location.reload();
-                        }
+                        // La confirmación puede haberse guardado durante esta consulta aunque
+                        // la respuesta no la reporte como nueva; vuelve a consultar la tabla.
+                        window.location.reload();
                     } catch (error) {
                         Swal.fire({
                             icon: 'error',

@@ -246,7 +246,9 @@
                                         : ($certificadoNotificacion
                                         ? route('certificados_show', [
                                             'certificado' => $certificadoNotificacion,
-                                            'bandeja' => $esNotificacionSolicitante ? 'enviadas' : 'recibidas',
+                                            'bandeja' => $esPagoOpenBcb
+                                                ? 'recibidas'
+                                                : ($esNotificacionSolicitante ? 'enviadas' : 'recibidas'),
                                         ])
                                         : ($esNotificacionSolicitante ? route('seguimientos_mis_tramites_beneficiario') : route('seguimientos_index')));
                                     $fechaNotificacion = $notificacion->created_at?->format('d/m/Y H:i') ?? 'Sin fecha';
