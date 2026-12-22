@@ -268,22 +268,30 @@
 
     /* Identifica los pagos ya confirmados por OpenBCB en la campana. */
     .tramite-notification-item.notificacion-pago-openbcb {
-        border-left: 4px solid #86efac !important;
-        background-color: #f0fdf4 !important;
+        border-left: 4px solid #a78bfa !important;
+    }
+
+    .tramite-notification-item.notificacion-pago-openbcb.notificacion-nueva {
+        background-color: #f5f3ff !important;
+    }
+
+    .tramite-notification-item.notificacion-pago-openbcb.notificacion-pendiente,
+    .tramite-notification-item.notificacion-pago-openbcb.notificacion-atendida {
+        background-color: #ffffff !important;
     }
 
     /* Mantiene visible la accion del aviso de pago en la carga inicial y por AJAX. */
     .tramite-notification-item.notificacion-pago-openbcb .tramite-notification-open {
-        border: 1px solid #22a06b;
-        background-color: #22a06b;
-        color: #ffffff;
+        border: 1px solid #c4b5fd;
+        background-color: #ede9fe;
+        color: #5b4b8a;
         cursor: pointer;
     }
 
     .tramite-notification-item.notificacion-pago-openbcb .tramite-notification-open:hover {
-        border-color: #1e8e5e;
-        background-color: #1e8e5e;
-        color: #ffffff;
+        border-color: #a78bfa;
+        background-color: #ddd6fe;
+        color: #5b4b8a;
     }
 
     /* El estado se reconoce sin depender solo del texto del boton. */
