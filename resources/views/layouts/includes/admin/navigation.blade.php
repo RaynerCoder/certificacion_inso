@@ -272,7 +272,7 @@
                                     $claseBotonNotificacion = $esNotificacionAtendida
                                         ? 'notificacion-boton-atendida'
                                         : ($esPagoOpenBcb
-                                            ? 'bg-cyan-700 hover:bg-cyan-800 text-white'
+                                            ? 'bg-violet-700 hover:bg-violet-800 text-white'
                                             : ($esValidacionTramitador
                                             ? 'bg-blue-600 hover:bg-blue-700 text-white'
                                             : 'bg-green-600 hover:bg-green-700 text-white'));
@@ -544,7 +544,7 @@
             const claseBoton = esAtendida
                 ? 'notificacion-boton-atendida'
                 : (esPagoOpenBcb
-                    ? 'bg-violet-600 hover:bg-violet-700 text-white'
+                    ? 'bg-violet-700 hover:bg-violet-800 text-white'
                     : (esValidacionTramitador
                         ? 'bg-blue-600 hover:bg-blue-700 text-white'
                         : 'bg-green-600 hover:bg-green-700 text-white'));

@@ -282,16 +282,16 @@
 
     /* Mantiene visible la accion del aviso de pago en la carga inicial y por AJAX. */
     .tramite-notification-item.notificacion-pago-openbcb .tramite-notification-open {
-        border: 1px solid #c4b5fd;
-        background-color: #ede9fe;
-        color: #5b4b8a;
+        border: 1px solid #7c6bb0;
+        background-color: #7c6bb0;
+        color: #ffffff;
         cursor: pointer;
     }
 
     .tramite-notification-item.notificacion-pago-openbcb .tramite-notification-open:hover {
-        border-color: #a78bfa;
-        background-color: #ddd6fe;
-        color: #5b4b8a;
+        border-color: #67598f;
+        background-color: #67598f;
+        color: #ffffff;
     }
 
     /* El estado se reconoce sin depender solo del texto del boton. */
