@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Throwable;
 
 class OpenBcbPagoController extends Controller
 {
@@ -209,12 +210,6 @@ class OpenBcbPagoController extends Controller
             ], 502);
         }
 
-        $rutaImagenQr = $this->guardarImagenQr(
-            $pago->id,
-            $identificadorQr,
-            $imagenQrBase64
-        );
-
         $qrGuardado = PagoOpenBcb::create([
             'id_pago' => $pago->id,
             'codigo_qr' => $identificadorQr,
@@ -226,8 +221,28 @@ class OpenBcbPagoController extends Controller
             'glosa' => $datosSolicitudQr['glosa'],
             'unico_uso' => $datosSolicitudQr['unicoUso'],
             'datos_solicitud' => $datosSolicitudQr,
-            'imagen_qr_path' => $rutaImagenQr,
+            'imagen_qr_path' => null,
         ]);
+
+        $rutaImagenQr = null;
+
+        try {
+            $rutaImagenQr = $this->guardarImagenQr(
+                $qrGuardado->id,
+                $qrGuardado->created_at->format('Ymd'),
+                $imagenQrBase64
+            );
+
+            $qrGuardado->update(['imagen_qr_path' => $rutaImagenQr]);
+        } catch (Throwable $error) {
+            if ($rutaImagenQr) {
+                Storage::disk('local')->delete($rutaImagenQr);
+            }
+
+            $qrGuardado->forceDelete();
+
+            throw $error;
+        }
 
         return response()->json([
             'finalizado' => data_get($respuestaOpenBcb, 'finalizado'),
@@ -450,6 +465,23 @@ class OpenBcbPagoController extends Controller
             abort(404, 'No se encontró la imagen del código QR.');
         }
 
+        // Normaliza los archivos antiguos al nombre basado en el ID de su fila QR.
+        $fechaQr = $pagoOpenBcb->created_at?->format('Ymd') ?? now()->format('Ymd');
+        $rutaConNombreActual = $this->rutaImagenQr($pagoOpenBcb->id, $fechaQr);
+
+        if ($rutaImagenQr !== $rutaConNombreActual) {
+            if (! Storage::disk($discoImagen)->exists($rutaConNombreActual)) {
+                $movido = Storage::disk($discoImagen)->move($rutaImagenQr, $rutaConNombreActual);
+
+                if (! $movido) {
+                    abort(500, 'No se pudo actualizar el nombre del archivo QR.');
+                }
+            }
+
+            $pagoOpenBcb->forceFill(['imagen_qr_path' => $rutaConNombreActual])->saveQuietly();
+            $rutaImagenQr = $rutaConNombreActual;
+        }
+
         return Storage::disk($discoImagen)->response(
             $rutaImagenQr,
             null,
@@ -494,8 +526,8 @@ class OpenBcbPagoController extends Controller
 
     // Decodifica y guarda la imagen QR que OpenBCB devuelve en Base64.
     private function guardarImagenQr(
-        int $idPago,
-        string $identificadorQr,
+        int $idFilaQr,
+        string $fechaCreacion,
         string $imagenQrBase64
     ): string {
         $base64SinPrefijo = preg_replace(
@@ -512,18 +544,7 @@ class OpenBcbPagoController extends Controller
             );
         }
 
-        // Limpia el identificador para usarlo como nombre de archivo.
-        $nombreArchivoQr = preg_replace(
-            '/[^A-Za-z0-9_-]/',
-            '_',
-            $identificadorQr
-        );
-
-        $rutaImagenQr = sprintf(
-            'openbcb/qr/%d-pago/%s-qr.jpg',
-            $idPago,
-            $nombreArchivoQr
-        );
+        $rutaImagenQr = $this->rutaImagenQr($idFilaQr, $fechaCreacion);
 
         $imagenGuardada = Storage::disk('local')->put(
             $rutaImagenQr,
@@ -537,5 +558,11 @@ class OpenBcbPagoController extends Controller
         }
 
         return $rutaImagenQr;
+    }
+
+    // El ID de la fila del QR y su fecha forman el nombre único del archivo.
+    private function rutaImagenQr(int $idFilaQr, string $fechaCreacion): string
+    {
+        return 'openbcb/qr/'.sprintf('qr%d%s.jpg', $idFilaQr, $fechaCreacion);
     }
 }

@@ -12,6 +12,9 @@
     $fechaVencimientoQr = $ultimoQrOpenBcb?->created_at?->copy()->addDay();
     $qrVigente = $tieneImagenQr && $fechaVencimientoQr?->isFuture();
     $mostrarQr = $qrVigente && ! $pagoConfirmado;
+    $nombreArchivoQr = $ultimoQrOpenBcb?->created_at
+        ? 'qr'.$ultimoQrOpenBcb->id.$ultimoQrOpenBcb->created_at->format('Ymd').'.jpg'
+        : 'qr'.$ultimoQrOpenBcb?->id.'.jpg';
     $urlImagenQr = $tieneImagenQr
         ? route('pagos_openbcb_mostrar_imagen_qr', ['pagoOpenBcb' => $ultimoQrOpenBcb->id], false)
         : null;
@@ -134,14 +137,14 @@
                             @if ($mostrarQr)
                                 <div class="pago-qr-actions">
                                     <a href="{{ $urlImagenQr }}" class="pago-action is-download"
-                                        download="qr-tramite-{{ $certificado->id }}.jpg">
+                                        download="{{ $nombreArchivoQr }}">
                                         <i class="fa-solid fa-download" aria-hidden="true"></i>
                                         Descargar QR
                                     </a>
                                     <button type="button" class="pago-action is-share"
                                         data-compartir-qr
                                         data-url="{{ $urlImagenQr }}"
-                                        data-nombre="qr-tramite-{{ $certificado->id }}.jpg">
+                                        data-nombre="{{ $nombreArchivoQr }}">
                                         <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                         Compartir QR
                                     </button>

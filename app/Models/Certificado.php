@@ -446,6 +446,12 @@ class Certificado extends Model
         return $this->hasMany(Seguimiento::class, 'id_certificado');
     }
 
+    // Acciones que cancelan el trámite completo; no forman parte del historial de derivaciones.
+    public function accionesCancelacion()
+    {
+        return $this->hasMany(AccionCancelacionTramite::class, 'id_certificado');
+    }
+
     // Historial de usuarios que descargaron el documento emitido.
     public function descargas()
     {

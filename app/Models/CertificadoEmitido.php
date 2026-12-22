@@ -64,6 +64,11 @@ class CertificadoEmitido extends Model
         return $this->belongsTo(User::class, 'id_usuario_anulacion');
     }
 
+    public function accionesTramite()
+    {
+        return $this->hasMany(AccionCertificadoEmitido::class, 'id_certificado_emitido');
+    }
+
     public function descargas()
     {
         return $this->hasMany(DescargaCertificado::class, 'id_certificado_emitido');

@@ -195,7 +195,7 @@
                                 <div class="mt-1 flex flex-wrap gap-2 text-[10px] font-bold">
                                     <span class="rounded-full bg-green-100 px-2 py-0.5 text-green-700">Trámite</span>
                                     <span class="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700">Tramitador</span>
-                                    <span class="rounded-full bg-violet-100 px-2 py-0.5 text-violet-700">Pago OpenBCB</span>
+                                    <span class="rounded-full bg-green-100 px-2 py-0.5 text-green-800">Pago OpenBCB</span>
                                 </div>
                                 <span id="tramiteNotificationSummary" class="mt-1 block text-[11px] font-semibold text-slate-500">
                                     {{ $notificacionesPendientes }} pendientes · {{ $notificacionesAtendidas }} atendidas
@@ -272,7 +272,7 @@
                                     $claseBotonNotificacion = $esNotificacionAtendida
                                         ? 'notificacion-boton-atendida'
                                         : ($esPagoOpenBcb
-                                            ? 'bg-violet-700 hover:bg-violet-800 text-white'
+                                            ? 'bg-green-600 hover:bg-green-700 text-white'
                                             : ($esValidacionTramitador
                                             ? 'bg-blue-600 hover:bg-blue-700 text-white'
                                             : 'bg-green-600 hover:bg-green-700 text-white'));
@@ -297,7 +297,7 @@
                                         </span>
                                     </div>
                                     @if ($esPagoOpenBcb)
-                                        <p class="mt-1 text-xs font-semibold text-violet-800">Pago confirmado</p>
+                                        <p class="mt-1 text-xs font-semibold text-green-800">Pago confirmado</p>
                                         <p class="text-xs text-slate-600">{{ $notificacion->mensaje }}</p>
                                     @elseif ($esValidacionTramitador)
                                         <p class="mt-1 text-xs font-semibold text-slate-600">Validación de tramitador</p>
@@ -544,7 +544,7 @@
             const claseBoton = esAtendida
                 ? 'notificacion-boton-atendida'
                 : (esPagoOpenBcb
-                    ? 'bg-violet-700 hover:bg-violet-800 text-white'
+                    ? 'bg-green-600 hover:bg-green-700 text-white'
                     : (esValidacionTramitador
                         ? 'bg-blue-600 hover:bg-blue-700 text-white'
                         : 'bg-green-600 hover:bg-green-700 text-white'));
@@ -555,7 +555,7 @@
                     <p class="text-xs text-slate-500">Solicitante: <span class="font-semibold text-slate-700">${escaparHtml(notificacion.beneficiario || 'Sin dato')}</span></p>
                 `;
             const detallePago = esPagoOpenBcb
-                ? `<p class="mt-1 text-xs font-semibold text-violet-800">Pago confirmado</p><p class="text-xs text-slate-600">${escaparHtml(notificacion.mensaje || '')}</p>`
+                ? `<p class="mt-1 text-xs font-semibold text-green-800">Pago confirmado</p><p class="text-xs text-slate-600">${escaparHtml(notificacion.mensaje || '')}</p>`
                 : '';
             const detalleEstado = esAtendida
                 ? `
