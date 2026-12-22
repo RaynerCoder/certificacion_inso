@@ -17,7 +17,8 @@ class ConfirmarPagoOpenBcbService
     public function confirmarPago(
         PagoOpenBcb $pagoOpenBcb,
         array $ordenOpenBcb,
-        array $datosOrden
+        array $datosOrden,
+        ?string $notificacionJson = null
     ): bool {
         $estadoOrden = strtoupper(trim((string) data_get($ordenOpenBcb, 'estado')));
         $importeOrden = data_get($ordenOpenBcb, 'importe');
@@ -39,7 +40,8 @@ class ConfirmarPagoOpenBcbService
             $importeOrden,
             $monedaOrden,
             $ordenOpenBcb,
-            $datosOrden
+            $datosOrden,
+            $notificacionJson
         ): bool {
             // Bloquea el pago para evitar confirmaciones simultáneas duplicadas.
             $pago = Pago::query()
@@ -61,6 +63,11 @@ class ConfirmarPagoOpenBcbService
 
             if ($idOrdenDestinatario === '') {
                 return false;
+            }
+
+            // Conserva el cuerpo original solo cuando la confirmación pasa las validaciones.
+            if ($notificacionJson !== null && trim($notificacionJson) !== '') {
+                $datosOrden['notificacion_json'] = $notificacionJson;
             }
 
             $pagoOpenBcb->ordenes()->updateOrCreate(

@@ -26,6 +26,7 @@ class PagoOpenBcbOrden extends Model
         'eif',
         'tipo_notificacion',
         'metadata',
+        'notificacion_json',
     ];
 
     // Convierte el importe, la fecha y los metadatos a tipos utilizables en PHP.

@@ -236,7 +236,8 @@ class OpenBcbNotificacionController extends Controller
         $pagoConfirmado = $confirmarPago->confirmarPago(
             $pagoOpenBcb,
             $ordenEncontrada,
-            $datosOrden
+            $datosOrden,
+            $solicitud->getContent()
         );
 
         if (! $pagoConfirmado) {
