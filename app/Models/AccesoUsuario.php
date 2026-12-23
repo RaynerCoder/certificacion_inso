@@ -54,7 +54,7 @@ class AccesoUsuario extends Model
         try {
             static::query()->create([
                 'id_usuario' => $usuario?->id,
-                'nombre_completo' => $usuario?->name,
+                'nombre_completo' => static::nombreCompletoPerfil($usuario),
                 'correo' => $usuario?->email,
                 'usuario_inicio_sesion' => $usuarioInicioSesion === null
                     ? null
@@ -70,5 +70,34 @@ class AccesoUsuario extends Model
             // Un problema del historial no debe impedir que una cuenta válida ingrese.
             report($error);
         }
+    }
+
+    /** Obtiene nombres del perfil personal y nunca usa users.name como reemplazo. */
+    private static function nombreCompletoPerfil(?User $usuario): ?string
+    {
+        if (! $usuario) {
+            return null;
+        }
+
+        $usuario->loadMissing(['funcionario', 'persona.natural', 'persona.empresa']);
+
+        $partesNombre = [
+            $usuario->funcionario?->nombres,
+            $usuario->funcionario?->apellido_paterno,
+            $usuario->funcionario?->apellido_materno,
+            $usuario->persona?->natural?->nombres,
+            $usuario->persona?->natural?->apellido_paterno,
+            $usuario->persona?->natural?->apellido_materno,
+            $usuario->persona?->empresa?->razon_social,
+        ];
+
+        // La cuenta puede no tener una ficha personal completa; no guardamos su alias.
+        if (! collect($partesNombre)->contains(fn ($parte) => filled($parte))) {
+            return null;
+        }
+
+        $nombreCompleto = trim($usuario->nombreCompleto());
+
+        return $nombreCompleto !== '' ? $nombreCompleto : null;
     }
 }
