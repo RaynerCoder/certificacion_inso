@@ -433,10 +433,10 @@
 
                     <div data-error-wrapper="nuevo_url_respaldo">
                         <label class="block text-sm font-medium text-gray-700 mb-1" for="nuevo_url_respaldo">
-                            Respaldo en formato PDF
+                            Respaldo del representante legal en PDF <span class="text-red-600">(obligatorio)</span>
                         </label>
 
-                        <input type="file" id="nuevo_url_respaldo" accept=".pdf,application/pdf" class="sr-only">
+                        <input type="file" id="nuevo_url_respaldo" accept=".pdf,application/pdf" aria-required="true" class="sr-only">
 
                         {{-- Control compacto del PDF: evita que el input nativo ocupe demasiado espacio. --}}
                         <div id="responsableModalPdfControl" class="responsable-modal-pdf">
@@ -444,7 +444,7 @@
                                 <i class="fa-solid fa-file-pdf"></i>
                                 <div>
                                     <strong id="responsableModalPdfNombre">-</strong>
-                                    <span id="responsableModalPdfEstado">Seleccione un respaldo PDF si corresponde.</span>
+                                    <span id="responsableModalPdfEstado">Adjunte el PDF. En edición se conserva el documento existente.</span>
                                 </div>
                             </div>
 

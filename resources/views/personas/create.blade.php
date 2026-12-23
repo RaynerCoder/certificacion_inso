@@ -50,6 +50,10 @@
                 return 'Seleccione el rol del responsable.';
             }
 
+            if (str_starts_with($campo, 'responsables.') && str_contains($campo, '.archivo_respaldo')) {
+                return 'Adjunte el PDF de respaldo del representante legal.';
+            }
+
             if (str_starts_with($campo, 'responsables.') && str_contains($campo, '.correo')) {
                 return 'Ingrese el correo del responsable.';
             }

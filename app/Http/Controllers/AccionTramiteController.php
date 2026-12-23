@@ -66,14 +66,29 @@ class AccionTramiteController extends Controller
                 ]);
             }
 
-            if ($tramite->estado === 'OBSERVADO') {
-                $asignacionActiva = $tramite->seguimientos()
-                    ->whereIn('estado', Seguimiento::ESTADOS_MOVIMIENTO_CORRECCION)
-                    ->whereNull('fecha_derivacion')
-                    ->where('id_usuario_siguiente', auth()->id())
-                    ->exists();
+            // Busca y bloquea la etapa que corresponde al estado actual del trámite.
+            $consultaSeguimientoActual = $tramite->seguimientos()
+                ->whereNull('fecha_derivacion');
 
-                if (! $asignacionActiva) {
+            if ($tramite->estado === 'OBSERVADO') {
+                $consultaSeguimientoActual
+                    ->whereIn('estado', Seguimiento::ESTADOS_MOVIMIENTO_CORRECCION)
+                    ->where('id_usuario_siguiente', $usuario->id);
+            } else {
+                $consultaSeguimientoActual->where('estado', 'PENDIENTE_PAGO');
+            }
+
+            $seguimientoActual = $consultaSeguimientoActual
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($tramite->estado === 'OBSERVADO') {
+                $asignacionActivaValida = $seguimientoActual
+                    && in_array($seguimientoActual->estado, Seguimiento::ESTADOS_MOVIMIENTO_CORRECCION, true)
+                    && (int) $seguimientoActual->id_usuario_siguiente === (int) $usuario->id;
+
+                if (! $asignacionActivaValida) {
                     abort(403, 'El trámite observado no está asignado a su cuenta para corregir.');
                 }
             }
@@ -91,7 +106,31 @@ class AccionTramiteController extends Controller
                 'id_certificado' => $tramite->id,
             ]);
 
+            $momentoCancelacion = now();
+
+            // Cierra la etapa pendiente sin borrar su registro histórico.
+            if ($seguimientoActual) {
+                $seguimientoActual->update([
+                    'fecha_derivacion' => $momentoCancelacion,
+                ]);
+            }
+
             $tramite->update(['estado' => 'CANCELADO']);
+
+            // Registra el cierre en la cadena de seguimiento del mismo trámite.
+            Seguimiento::create([
+                'id_seguimiento_padre' => $seguimientoActual?->id,
+                'id_certificado' => $tramite->id,
+                'fecha_inicio' => $momentoCancelacion,
+                'fecha_derivacion' => $momentoCancelacion,
+                'fecha_final' => $momentoCancelacion,
+                'descripcion_final' => null,
+                'referencia' => null,
+                'id_usuario_anterior' => $seguimientoActual?->id_usuario_siguiente,
+                'id_usuario_origen' => $usuario->id,
+                'id_usuario_siguiente' => null,
+                'estado' => 'CANCELADO',
+            ]);
 
             return response()->json([
                 'message' => 'El trámite fue cancelado.',
@@ -147,7 +186,11 @@ class AccionTramiteController extends Controller
 
             $documento->update(['estado' => 'ANULADO']);
             $tramite->update([
-                'estado' => $tramite->emisiones()->vigentes()->exists() ? 'EMITIDO' : 'APROBADO',
+                // El trámite solo conserva EMITIDO si todavía tiene alguna emisión activa.
+                // Si se anuló la última, no debe volver a APROBADO: ya no queda emisión vigente.
+                'estado' => $tramite->emisiones()->where('estado', 'EMITIDO')->exists()
+                    ? 'EMITIDO'
+                    : 'ANULADO',
             ]);
 
             return response()->json([

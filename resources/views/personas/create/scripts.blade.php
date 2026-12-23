@@ -3504,6 +3504,16 @@
          const rolNombre = textoSelectPorValorPersonaWizard('#nuevo_id_rol', idRol);
          const respaldoInput = document.getElementById('nuevo_url_respaldo');
          const archivoRespaldo = respaldoInput?.files?.[0] ?? null;
+         const modalRespaldo = document.getElementById('modalNuevoResponsable');
+         const urlRespaldoActual = modalRespaldo?.dataset.urlRespaldoActual || '';
+         const urlRespaldoVerActual = modalRespaldo?.dataset.urlRespaldoVerActual || '';
+         const archivoRespaldoAnterior = responsableEditandoElemento && !responsableEnReemplazo
+             ? responsableEditandoElemento.querySelector('input[type="file"][name*="[archivo_respaldo]"]')
+             : null;
+         const respaldoExistenteConservado = Boolean(
+             (urlRespaldoActual && responsableEditandoElemento && !responsableEnReemplazo)
+             || archivoRespaldoAnterior?.files?.length
+         );
          const estadoResponsable = document.getElementById('nuevo_estado_responsable').value;
          const fechaRegistro = document.querySelector('[name="form_nuevo_fecha_registro"]')?.value ?? '';
          const fechaBaja = document.querySelector('[name="form_nuevo_fecha_baja"]')?.value ?? '';
@@ -3575,6 +3585,12 @@
                  'El respaldo del responsable debe ser un PDF.'
              );
              primerCampoError = primerCampoError || campoRespaldoInvalido;
+         } else if (!archivoRespaldo && !respaldoExistenteConservado) {
+             const campoRespaldoInvalido = mostrarErrorCampoResponsable(
+                 'nuevo_url_respaldo',
+                 'Adjunte el PDF de respaldo del representante legal.'
+             );
+             primerCampoError = primerCampoError || campoRespaldoInvalido;
          } else {
              limpiarErrorCampoResponsable('nuevo_url_respaldo');
          }
@@ -3617,11 +3633,6 @@
          const tipoResponsable = idPersonaExistente ? 'EXISTENTE' : 'NUEVO';
          const indiceDestino = responsableEditandoElemento ? responsableEditandoIndice : indiceResponsable;
          const item = responsableEditandoElemento || document.createElement('div');
-         const archivoRespaldoAnterior = responsableEditandoElemento && !responsableEnReemplazo
-             ? responsableEditandoElemento.querySelector('input[type="file"][name*="[archivo_respaldo]"]')
-             : null;
-         const urlRespaldoActual = document.getElementById('modalNuevoResponsable')?.dataset.urlRespaldoActual || '';
-         const urlRespaldoVerActual = document.getElementById('modalNuevoResponsable')?.dataset.urlRespaldoVerActual || '';
 
          item.className = 'responsable-agregado responsable-review-row';
          item.dataset.indiceResponsable = indiceDestino;
@@ -3941,7 +3952,7 @@
          const botonQuitar = document.getElementById('btnQuitarRespaldoResponsableModal');
 
          if (nombrePdf) nombrePdf.textContent = nombre || '-';
-         if (estadoPdf) estadoPdf.textContent = estado || 'Seleccione un respaldo PDF si corresponde.';
+         if (estadoPdf) estadoPdf.textContent = estado || 'Adjunte el PDF de respaldo del representante legal.';
 
          if (botonVer) {
              botonVer.dataset.pdfUrl = url || '';
@@ -3962,7 +3973,7 @@
      }
 
      // Reinicia el control PDF sin alterar otros campos del responsable.
-     function limpiarRespaldoResponsableModal(mensaje = 'Seleccione un respaldo PDF si corresponde.') {
+     function limpiarRespaldoResponsableModal(mensaje = 'Adjunte el PDF de respaldo del representante legal.') {
          const inputPdf = document.getElementById('nuevo_url_respaldo');
          const modal = document.getElementById('modalNuevoResponsable');
 
@@ -3984,7 +3995,7 @@
          if (!ruta) {
              actualizarVistaRespaldoResponsableModal(
                  '-',
-                 'Seleccione un respaldo PDF si corresponde.',
+                 'Adjunte el PDF de respaldo del representante legal.',
                  '',
                  false
              );
@@ -3995,7 +4006,7 @@
              nombreArchivoResponsableDesdeUrl(ruta),
              'PDF guardado actualmente.',
              urlVisualizacion,
-             true
+             false
          );
      }
 
@@ -4396,6 +4407,31 @@
      });
 
      document.getElementById('btnQuitarRespaldoResponsableModal')?.addEventListener('click', function() {
-         limpiarRespaldoResponsableModal('El respaldo fue quitado. Guarde el responsable para confirmar.');
+         const modal = document.getElementById('modalNuevoResponsable');
+         const inputPdf = document.getElementById('nuevo_url_respaldo');
+         const rutaGuardada = modal?.dataset.urlRespaldoActual || '';
+         const urlVisualizacion = modal?.dataset.urlRespaldoVerActual || '';
+
+         if (inputPdf) inputPdf.value = '';
+         liberarPdfTemporalResponsableModal();
+
+         if (rutaGuardada) {
+             mostrarRespaldoGuardadoResponsableModal(rutaGuardada, urlVisualizacion);
+             return;
+         }
+
+         if (responsableEditandoElemento && !responsableEnReemplazo) {
+             responsableEditandoElemento
+                 .querySelector('input[type="file"][name*="[archivo_respaldo]"]')
+                 ?.remove();
+         }
+
+         actualizarVistaRespaldoResponsableModal(
+             '-',
+             'El PDF es obligatorio para guardar el representante legal.',
+             '',
+             false
+         );
+         limpiarErrorCampoResponsable('nuevo_url_respaldo');
      });
  </script>

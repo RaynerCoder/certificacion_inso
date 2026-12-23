@@ -6,7 +6,9 @@ use App\Exceptions\OpenBcbHttpException;
 use App\Models\Certificado;
 use App\Models\Pago;
 use App\Models\PagoOpenBcb;
+use App\Models\User;
 use App\Services\ConfirmarPagoOpenBcbService;
+use App\Services\AccesoAreasFuncionarioService;
 use App\Services\GestionTramitadoresService;
 use App\Services\OpenBcbService;
 use Illuminate\Http\Request;
@@ -21,7 +23,8 @@ class OpenBcbPagoController extends Controller
     public function __construct(
         private OpenBcbService $openBcbService,
         private GestionTramitadoresService $gestionTramitadores,
-        private ConfirmarPagoOpenBcbService $confirmarPagoOpenBcb
+        private ConfirmarPagoOpenBcbService $confirmarPagoOpenBcb,
+        private AccesoAreasFuncionarioService $accesoAreasFuncionario
     ) {
     }
 
@@ -513,15 +516,36 @@ class OpenBcbPagoController extends Controller
         Request $solicitud,
         Certificado $certificado
     ): void {
-        $puedeConsultarTramite =
-            $this->gestionTramitadores->usuarioPuedeConsultarTramite(
-                $solicitud->user(),
-                $certificado
+        $usuario = $solicitud->user();
+        $puedeConsultarTramite = $usuario
+            && (
+                $this->gestionTramitadores->usuarioPuedeConsultarTramite($usuario, $certificado)
+                || $this->usuarioConAccesoDePagoEnUnidad($usuario, $certificado)
             );
 
         if (! $puedeConsultarTramite) {
             abort(403, 'No tiene permiso para consultar este trámite.');
         }
+    }
+
+    /** Permite al personal con permiso de pagos consultar trámites de sus áreas activas. */
+    private function usuarioConAccesoDePagoEnUnidad(User $usuario, Certificado $certificado): bool
+    {
+        if (! $usuario->puede('pagos.ver')) {
+            return false;
+        }
+
+        $certificado->loadMissing('tipoCertificado');
+        $idAreaTramite = (int) $certificado->tipoCertificado?->id_area;
+
+        if ($idAreaTramite <= 0) {
+            return false;
+        }
+
+        $idsAreasVisibles = $this->accesoAreasFuncionario->idsAreasVisibles($usuario);
+
+        return $idsAreasVisibles === null
+            || in_array($idAreaTramite, $idsAreasVisibles, true);
     }
 
     // Decodifica y guarda la imagen QR que OpenBCB devuelve en Base64.

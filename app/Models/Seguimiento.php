@@ -10,6 +10,18 @@ class Seguimiento extends Model
 {
     use SoftDeletes, Auditable;
 
+    // Estados que puede representar el historial de etapas del trámite.
+    // ANULADO corresponde al trámite/emisiones, no a una etapa de seguimiento.
+    public const ESTADOS_SEGUIMIENTO = [
+        'PENDIENTE_PAGO' => 'Pendiente de pago',
+        'EN_REVISION' => 'En revisión',
+        'OBSERVADO' => 'Observado',
+        'APROBADO' => 'Aprobado',
+        'ACTIVO' => 'Activo',
+        'FINALIZADO' => 'Finalizado',
+        'CANCELADO' => 'Cancelado',
+    ];
+
     // ACTIVO se conserva solo para que los movimientos antiguos sigan funcionando.
     public const ESTADOS_MOVIMIENTO_REVISION = ['EN_REVISION', 'ACTIVO'];
     public const ESTADOS_MOVIMIENTO_CORRECCION = ['OBSERVADO', 'ACTIVO'];
@@ -89,6 +101,8 @@ class Seguimiento extends Model
             'EN_REVISION' => ['label' => 'En revisión', 'class' => 'is-neutral', 'filter' => 'en_revision'],
             'OBSERVADO' => ['label' => 'Observado', 'class' => 'is-danger', 'filter' => 'observado'],
             'APROBADO' => ['label' => 'Aprobado', 'class' => 'is-success', 'filter' => 'aprobado'],
+            'PENDIENTE_PAGO' => ['label' => 'Pendiente de pago', 'class' => 'is-neutral', 'filter' => 'pendiente_pago'],
+            'CANCELADO' => ['label' => 'Cancelado', 'class' => 'is-danger', 'filter' => 'cancelado'],
             default => [
                 'label' => $estado !== '' ? ucfirst(mb_strtolower(str_replace('_', ' ', $estado))) : 'Movimiento',
                 'class' => 'is-neutral',

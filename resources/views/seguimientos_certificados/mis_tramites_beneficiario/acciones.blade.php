@@ -1,4 +1,4 @@
-{{-- Acciones de "Mis trámites": el solicitante ve su trámite y puede imprimir cuando ya fue aprobado. --}}
+{{-- Acciones de "Mis trámites": consulta, pago, cancelación y descarga del certificado. --}}
 <div class="flex flex-wrap items-center gap-1.5 text-[11px] leading-none [&_a]:!px-2 [&_a]:!py-1 [&_button]:!px-2 [&_button]:!py-1">
     <x-wire-button href="{{ route('certificados_show', ['certificado' => $seguimiento->certificado, 'bandeja' => $bandeja]) }}" emerald xs>
         Ver trámite
@@ -17,5 +17,26 @@
             data-url="{{ route('pagos_openbcb_mostrar_pago', ['certificado' => $seguimiento->certificado, 'modal' => 1]) }}">
             Pagar
         </x-wire-button>
-    @endif    
+    @endif
+
+    @php
+        $tramite = $seguimiento->certificado;
+        $puedeCancelarCorreccion = $tramite?->estado === 'OBSERVADO'
+            && $tramite->seguimientos->contains(fn ($movimiento) =>
+                in_array($movimiento->estado, \App\Models\Seguimiento::ESTADOS_MOVIMIENTO_CORRECCION, true)
+                && $movimiento->fecha_derivacion === null
+                && (int) $movimiento->id_usuario_siguiente === (int) auth()->id()
+            );
+        $puedeCancelar = $tramite?->estado === 'POR_PAGAR' || $puedeCancelarCorreccion;
+    @endphp
+
+    @if ($puedeCancelar)
+        <x-wire-button type="button" red xs
+            data-cancelar-tramite
+            data-url="{{ route('seguimientos_cancelar_tramite', ['certificado' => $tramite]) }}"
+            data-motivos-url="{{ route('acciones_tramites_motivos') }}"
+            data-estado-tramite="{{ $tramite->estado }}">
+            Cancelar trámite
+        </x-wire-button>
+    @endif
 </div>

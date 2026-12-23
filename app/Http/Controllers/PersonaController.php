@@ -211,10 +211,68 @@ class PersonaController extends Controller
             'form_id_role' => 'rol de acceso',
             'responsables.*.id_rol' => 'rol del responsable',
             'responsables.*.id_persona' => 'persona responsable',
+            'responsables.*.archivo_respaldo' => 'PDF de respaldo del representante legal',
             'responsables.*.fecha_registro' => 'fecha de registro del responsable',
             'responsables.*.fecha_baja' => 'fecha de baja del responsable',
             'responsables' => 'responsable o representante legal',
         ];
+    }
+
+    /**
+     * El representante legal de una empresa debe tener un PDF de respaldo.
+     * Al editar, se conserva el archivo de la relacion vigente si no se sube otro.
+     */
+    private function validarRespaldoRepresentanteLegal(
+        Request $solicitud,
+        array &$datos,
+        ?Persona $personaEditada = null
+    ): void {
+        if (($datos['form_tipo_registro'] ?? null) !== 'EMPRESA') {
+            return;
+        }
+
+        $responsable = $datos['responsables'][0] ?? [];
+        $archivoNuevo = $solicitud->file('responsables.0.archivo_respaldo');
+
+        if ($archivoNuevo && $archivoNuevo->isValid()) {
+            return;
+        }
+
+        $empresa = $personaEditada?->empresa;
+        $relacionExistente = $empresa && ! empty($responsable['id_persona'])
+            ? Responsable::withTrashed()
+                ->where('id_empresa', $empresa->id)
+                ->where('id_persona', (int) $responsable['id_persona'])
+                ->where('id_rol', (int) ($responsable['id_rol'] ?? 0))
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($relacionExistente && filled($relacionExistente->url_respaldo)) {
+            // Se toma la ruta del registro existente y no la enviada en un campo oculto.
+            $datos['responsables'][0]['url_respaldo'] = $relacionExistente->url_respaldo;
+
+            return;
+        }
+
+        // El formulario conserva el PDF en una ruta temporal al volver por otros errores.
+        // Solo se acepta esa ubicación conocida si el archivo privado todavía existe.
+        $rutaTemporal = $responsable['url_respaldo'] ?? null;
+        $directorioTemporal = \App\Support\DirectorioRespaldoEmpresa::paraRol(
+            null,
+            (int) ($responsable['id_rol'] ?? $this->rolRepresentanteLegalActivo()->id)
+        ).'/';
+        $respaldoTemporalValido = is_string($rutaTemporal)
+            && str_starts_with($rutaTemporal, $directorioTemporal)
+            && $this->archivosPrivados->existe($rutaTemporal);
+
+        if ($respaldoTemporalValido) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'responsables.0.archivo_respaldo' => 'Adjunte el PDF de respaldo del representante legal.',
+        ]);
     }
 
     /**
@@ -319,6 +377,8 @@ class PersonaController extends Controller
                 $this->mensajesValidacionPersona(),
                 $this->atributosValidacionPersona()
             );
+
+            $this->validarRespaldoRepresentanteLegal($solicitud, $datos);
 
             // Evita errores SQL cuando se registra un responsable nuevo sin datos obligatorios de persona.
             $this->validarResponsablesAntesDeGuardar($datos['responsables'] ?? []);
@@ -1332,6 +1392,8 @@ class PersonaController extends Controller
                 $this->mensajesValidacionPersona(),
                 $this->atributosValidacionPersona()
             );
+
+            $this->validarRespaldoRepresentanteLegal($solicitud, $datos, $persona);
 
             // Evita errores SQL tambien al editar responsables nuevos de empresa.
             $this->validarResponsablesAntesDeGuardar($datos['responsables'] ?? []);
