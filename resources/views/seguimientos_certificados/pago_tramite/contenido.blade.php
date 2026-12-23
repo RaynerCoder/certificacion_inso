@@ -9,8 +9,10 @@
 
     $pagoConfirmado = filled($pago->fecha_validacion);
     $tieneImagenQr = filled($ultimoQrOpenBcb?->imagen_qr_path);
-    $fechaVencimientoQr = $ultimoQrOpenBcb?->created_at?->copy()->addDay();
+    $fechaVencimientoQr = $ultimoQrOpenBcb?->fecha_vencimiento
+        ?? $ultimoQrOpenBcb?->created_at?->copy()->addDay();
     $qrVigente = $tieneImagenQr && $fechaVencimientoQr?->isFuture();
+    $qrVencido = $ultimoQrOpenBcb && $fechaVencimientoQr && ! $fechaVencimientoQr->isFuture();
     $mostrarQr = $qrVigente && ! $pagoConfirmado;
     $nombreArchivoQr = $ultimoQrOpenBcb?->created_at
         ? 'qr'.$ultimoQrOpenBcb->id.$ultimoQrOpenBcb->created_at->format('Ymd').'.jpg'
@@ -158,6 +160,12 @@
                                     <img src="{{ $urlImagenQr }}"
                                         alt="Código QR bancario del trámite {{ $certificado->id }}"
                                         width="320" height="320">
+                                @elseif ($qrVencido)
+                                    <div class="pago-qr-loading is-error" role="status">
+                                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                        <strong>Código QR vencido</strong>
+                                        <p>Genere un nuevo código para continuar con el pago.</p>
+                                    </div>
                                 @else
                                     <div class="pago-qr-loading" data-qr-estado>
                                         <span class="pago-spinner" aria-hidden="true"></span>
@@ -173,6 +181,13 @@
                                     data-url="{{ route('pagos_openbcb_generar_qr', ['pago' => $pago->id]) }}"
                                     title="Se habilitará cuando venza el código QR actual"
                                     disabled>
+                                    <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                                    Generar nuevo QR
+                                </button>
+                            @elseif ($qrVencido)
+                                <button type="button" class="pago-new-qr"
+                                    data-generar-nuevo-qr
+                                    data-url="{{ route('pagos_openbcb_generar_qr', ['pago' => $pago->id]) }}">
                                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                                     Generar nuevo QR
                                 </button>

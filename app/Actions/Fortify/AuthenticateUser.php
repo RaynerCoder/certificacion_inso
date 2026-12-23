@@ -3,6 +3,7 @@
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Models\AccesoUsuario;
 use App\Services\LoginCaptcha;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -22,24 +23,51 @@ class AuthenticateUser
         // $this->validateCaptcha($request);
 
         $access = (string) $request->input(Fortify::username());
+        $request->attributes->set('auth.acceso.proveedor', 'LOCAL');
+        $request->attributes->set('auth.acceso.usuario_inicio_sesion', $access);
+
         $user = User::query()
             ->where('email', $access)
             ->orWhere('name', $access)
             ->first();
 
-        if (! $user || (string) $user->estado !== '1') {
+        if (! $user) {
+            $request->attributes->set('auth.acceso.motivo', 'CUENTA_NO_ENCONTRADA');
+
+            return null;
+        }
+
+        if ((string) $user->estado !== '1') {
+            $request->attributes->set('auth.acceso.motivo', 'CUENTA_INACTIVA');
+
             return null;
         }
 
         if (!Hash::check((string) $request->password, $user->password)) {
+            $request->attributes->set('auth.acceso.motivo', 'CREDENCIALES_INCORRECTAS');
+
             return null;
         }
 
         if (!$user->tieneAccesoSistema()) {
+            // Fortify no emite el evento de fallo cuando la cuenta no tiene permisos.
+            AccesoUsuario::registrar(
+                $request,
+                'FALLIDO',
+                $user,
+                'LOCAL',
+                $access,
+                'SIN_PERMISO',
+            );
+
             throw ValidationException::withMessages([
                 Fortify::username() => \App\Http\Middleware\VerificarAccesoSistema::MENSAJE,
             ]);
         }
+
+        // Se conserva hasta el evento de acceso para incluir también el flujo con segundo factor.
+        $request->session()->put('auth.acceso.proveedor', 'LOCAL');
+        $request->session()->put('auth.acceso.usuario_inicio_sesion', $access);
 
         return $user;
     }

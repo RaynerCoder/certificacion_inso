@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccesoUsuario;
+use App\Models\User;
 use Laravel\Socialite\Facades\Socialite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 use App\Models\Funcionario;
 use App\Models\Natural;
@@ -24,8 +27,18 @@ class CiudadaniaDigitalController extends Controller
     // Recibe la respuesta enviada por Ciudadanía Digital después de autenticar al ciudadano.
     public function callback(Request $solicitud)
     {
-        // Obtiene al ciudadano autenticado y valida la respuesta mediante el proveedor OIDC.
-        $ciudadano = Socialite::driver('oidc_ciudadania_digital')->user();
+        try {
+            // Obtiene al ciudadano autenticado y valida la respuesta mediante el proveedor OIDC.
+            $ciudadano = Socialite::driver('oidc_ciudadania_digital')->user();
+        } catch (Throwable $error) {
+            report($error);
+
+            return $this->rechazarAcceso(
+                $solicitud,
+                'RESPUESTA_AGETIC_INVALIDA',
+                'No se pudo validar el acceso con Ciudadanía Digital. Intente nuevamente.',
+            );
+        }
 
         // Obtiene todos los datos originales enviados por Ciudadanía Digital.
         $datos = $ciudadano->getRaw();
@@ -82,22 +95,22 @@ class CiudadaniaDigitalController extends Controller
         
         // Verifica que AGETIC haya entregado un número de documento.
         if ($ci === '') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'Ciudadanía Digital no devolvió el número de documento o CI.',]);
+            return $this->rechazarAcceso($solicitud, 'CI_AGETIC_AUSENTE', 'Ciudadanía Digital no devolvió el número de documento o CI.');
         }
 
         // El sistema actualmente trabaja únicamente con cédula de identidad.
         if ($tipoDocumento !== 'CI') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'El tipo de documento recibido no es compatible con el sistema.',]);
+            return $this->rechazarAcceso($solicitud, 'TIPO_DOCUMENTO_NO_VALIDO', 'El tipo de documento recibido no es compatible con el sistema.');
         }
 
         // Verifica que exista el identificador único OIDC del ciudadano.
         if ($subject === '') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'Ciudadanía Digital no devolvió el identificador del ciudadano.',]);
+            return $this->rechazarAcceso($solicitud, 'IDENTIDAD_AGETIC_INCOMPLETA', 'Ciudadanía Digital no devolvió el identificador del ciudadano.');
         }
 
         // Verifica que exista el proveedor que emitió la identidad.
         if ($issuer === '') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'Ciudadanía Digital no devolvió el proveedor de identidad.',]);
+            return $this->rechazarAcceso($solicitud, 'PROVEEDOR_AGETIC_AUSENTE', 'Ciudadanía Digital no devolvió el proveedor de identidad.');
         }        
 
 
@@ -124,12 +137,12 @@ class CiudadaniaDigitalController extends Controller
 
         // Rechaza el acceso si no existe una cuenta local.
         if ($usuariosEncontrados->isEmpty()) {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'Su identidad fue validada, pero no tiene una cuenta registrada en el sistema.',]);
+            return $this->rechazarAcceso($solicitud, 'CUENTA_NO_VINCULADA', 'Su identidad fue validada, pero no tiene una cuenta registrada en el sistema.');
         }
 
         // Rechaza el acceso si existen dos cuentas diferentes.
         if ($usuariosEncontrados->count() > 1) {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'El documento está relacionado con más de una cuenta.',]);
+            return $this->rechazarAcceso($solicitud, 'CUENTA_AMBIGUA', 'El documento está relacionado con más de una cuenta.');
         }
 
         // Obtiene la única cuenta local encontrada.
@@ -137,13 +150,14 @@ class CiudadaniaDigitalController extends Controller
 
         // Verifica que la cuenta local esté activa.
         if ((string) $usuario->estado !== '1') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'Su cuenta se encuentra inactiva. Comuníquese con INSO.',]);
+            return $this->rechazarAcceso($solicitud, 'CUENTA_INACTIVA', 'Su cuenta se encuentra inactiva. Comuníquese con INSO.', $usuario);
         }
 
         // Verifica que el usuario tenga un rol o permiso activo.
         // Esta validación ya forma parte de las reglas de acceso de tu sistema.
         if (! $usuario->tieneAccesoSistema()) {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' => 'No tiene autorización para ingresar al sistema.',]);}        
+            return $this->rechazarAcceso($solicitud, 'SIN_PERMISO', 'No tiene autorización para ingresar al sistema.', $usuario);
+        }
 
         // Comprueba temporalmente el resultado sin iniciar sesión.
         // return response()->json([
@@ -165,8 +179,12 @@ class CiudadaniaDigitalController extends Controller
 
         // Comprueba que AGETIC haya entregado el token.
         if (! is_string($idToken) || $idToken === '') {
-            return redirect()->route('login')->withErrors(['ciudadania_digital' =>'Ciudadanía Digital no devolvió el token de identidad.',]);
+            return $this->rechazarAcceso($solicitud, 'TOKEN_AGETIC_AUSENTE', 'Ciudadanía Digital no devolvió el token de identidad.', $usuario);
         }
+
+        // Informa al registro general que esta sesión llegó desde AGETIC.
+        $solicitud->attributes->set('auth.acceso.proveedor', 'AGETIC');
+        $solicitud->attributes->set('auth.acceso.usuario_inicio_sesion', '');
 
         // Inicia la sesión local con la cuenta relacionada al CI validado por AGETIC.
         Auth::guard('web')->login($usuario);
@@ -179,6 +197,27 @@ class CiudadaniaDigitalController extends Controller
 
         // Redirige al usuario al menú principal.
         return redirect()->intended('/menu');
+    }
+
+    /** Registra una respuesta de acceso rechazada por el flujo de AGETIC. */
+    private function rechazarAcceso(
+        Request $solicitud,
+        string $motivo,
+        string $mensaje,
+        ?User $usuario = null,
+    ) {
+        AccesoUsuario::registrar(
+            $solicitud,
+            'FALLIDO',
+            $usuario,
+            'AGETIC',
+            null,
+            $motivo,
+        );
+
+        return redirect()->route('login')->withErrors([
+            'ciudadania_digital' => $mensaje,
+        ]);
     }
 
 
